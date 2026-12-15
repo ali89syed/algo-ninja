@@ -1,0 +1,13 @@
+# Implementation backlog
+- [ ] 01 Environment and model call; acceptance: known response, no secret in logs.
+- [x] 02 Alpaca market data; acceptance: print bar columns, timestamps, count, latest completed bar.
+- [ ] 03 Strategy contract and EMA rules; acceptance: positive, negative and insufficient-data fixtures pass.
+- [ ] 04 Risk sizing and mandatory policy; acceptance: invalid stop, limit breach, missing/stale account data rejected.
+- [ ] 05 Paper gateway; acceptance: exact approval, duplicate protection, timeout reconciliation with mock; real paper order/status recorded separately.
+- [ ] 06 Market research agent; acceptance: sourced report over bounded watchlist, failure explicit.
+- [ ] 07 Research RAG; acceptance: permitted URL manifest, index, relevant results with source links, unsupported research excluded from execution.
+- [ ] 08 Trading strategy agent; acceptance: registered strategy and structured proposal, no direct broker access.
+- [ ] 09 LangGraph router/workflow; acceptance: research, scan, review paths; candidate iteration and approval.
+- [ ] 10 SQLite journal and Streamlit; acceptance: end-to-end UI, order status and traceable records.
+- [ ] 11 Evaluations; acceptance: retrieval MRR, precision@k, source faithfulness, labeled opportunity recall, deterministic regression suite.
+- [ ] 12 Demo and submission; acceptance: six-minute script, replay labeled, genuine paper evidence, recording, secret scan.

@@ -1,0 +1,1 @@
+Store only original or appropriately licensed research notes here. Candidate URLs are not authorization to ingest. Keep restricted raw content outside Git. Maintain provenance and permission metadata.

@@ -221,3 +221,13 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# AlgoNinja: secrets, local databases and research content
+.env.*
+!.env.example
+*.db
+*.sqlite*
+logs/
+data/raw/
+data/processed/
+data/vector_store/

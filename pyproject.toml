@@ -1,0 +1,35 @@
+[project]
+name = "algoninja-ai"
+version = "0.1.0"
+description = "Educational paper-trading agentic AI desk"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "alpaca-py>=0.45.0",
+    "langsmith>=0.16.12",
+    "openai>=3.69.1",
+    "pandas>=3.1.2",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "python-dotenv>=1.2.4",
+    "tavily-python>=0.8.5",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]
+
+[tool.uv.build-backend]
+module-name = "algoninja"
+
+[tool.ruff]
+line-length = 100
