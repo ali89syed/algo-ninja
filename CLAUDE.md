@@ -62,6 +62,8 @@ Layout under `src/algoninja/`: `agents/`, `tools/`, `strategies/`, `rag/`, `exec
 
 ## Working method
 
+**Build together; the owner is learning.** Do not write the core logic for them. For indicators, strategy, risk gate, approval and router: set up the file with a docstring, signatures and numbered comment steps (the style they used in `config.py`), write the tests, then review what they write and hint before showing a solution. You may write the wiring yourself (data models, broker, journal, ingestion, UI, evals), then walk them through it. Work one small exercise at a time.
+
 The design doc prescribes small steps for each feature: plain-English requirement, input/output example, pseudocode, small function, print/inspect, test, integrate. If time runs short, the BRD says what to cut: second strategy, LLM journal, secondary model provider, large corpus and cloud deployment.
 
 ## Secrets
