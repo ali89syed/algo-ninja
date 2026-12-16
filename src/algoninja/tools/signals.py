@@ -21,10 +21,7 @@ def crossover(fast: pd.Series, slow: pd.Series) -> bool:
 
     # 4. Check if the previous fast was <= previous slow
     #    AND current fast is > current slow.
-    if prev_fast <= prev_slow and current_fast > current_slow:
-        return True
-    else:
-        return False
+    return bool(prev_fast <= prev_slow and current_fast > current_slow)
 
 
 def crossunder(fast: pd.Series, slow: pd.Series) -> bool:
@@ -43,10 +40,7 @@ def crossunder(fast: pd.Series, slow: pd.Series) -> bool:
     # 3. Check if the previous fast was >= previous slow
     #    AND current fast is < current slow.
     # 4. Return the result as a Python bool.
-    if prev_fast >= prev_slow and current_fast < current_slow:
-        return True
-    else:
-        return False
+    return bool(prev_fast >= prev_slow and current_fast < current_slow)
 
 
 def detect_trend(fast: pd.Series, slow: pd.Series) -> str:
