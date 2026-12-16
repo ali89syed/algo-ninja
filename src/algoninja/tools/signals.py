@@ -26,6 +26,7 @@ def crossover(fast: pd.Series, slow: pd.Series) -> bool:
     else:
         return False
 
+
 def crossunder(fast: pd.Series, slow: pd.Series) -> bool:
     """Detect a bearish crossover on the latest candle."""
 
@@ -47,7 +48,6 @@ def crossunder(fast: pd.Series, slow: pd.Series) -> bool:
     else:
         return False
 
-  
 
 def detect_trend(fast: pd.Series, slow: pd.Series) -> str:
     """Classify the current trend using moving averages."""
@@ -79,7 +79,6 @@ def detect_trend(fast: pd.Series, slow: pd.Series) -> str:
 
 
 if __name__ == "__main__":
-
     print("========== CROSSOVER TEST ==========")
 
     fast = pd.Series([98, 102])
