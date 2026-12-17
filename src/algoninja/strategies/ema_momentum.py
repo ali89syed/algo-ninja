@@ -1,5 +1,5 @@
 import pandas as pd
-
+import math
 from algoninja.tools.indicators import ema, atr
 
 from algoninja.tools.signals import (
@@ -14,6 +14,7 @@ from algoninja.tools.risk_management import (
     calculate_position_size,
     calculate_risk_reward,
 )
+
 
 def evaluate_strategy(bars: pd.DataFrame) -> dict:
     """Evaluate the EMA 20/50 momentum strategy."""
@@ -76,4 +77,61 @@ def evaluate_strategy(bars: pd.DataFrame) -> dict:
         "atr": atr_value.iloc[-1],
         "bullish_crossover": bullish_crossover,
         "bearish_crossover": bearish_crossover,
+    }
+
+
+def build_trade_proposal(
+    symbol: str,
+    strategy_result: dict,
+    account_equity: float,
+    risk_pct: float = 0.01,
+    atr_multiplier: float = 2.0,
+    reward_ratio: float = 2.0,
+) -> dict | None:
+    """Turn a BUY signal into a proposed trade. This does not place an order."""
+
+    # 1. If the signal is not BUY, return None.
+    if strategy_result["signal"] != "BUY":
+        return None
+
+    # 2. Extract entry price and ATR from strategy_result.
+    entry_price = strategy_result["close"]
+    atr_value = strategy_result["atr"]
+    if (
+        not math.isfinite(entry_price)
+        or not math.isfinite(atr_value)
+        or entry_price <= 0
+        or atr_value <= 0
+    ):
+        return None
+
+    # 3. Call calculate_stop_loss() with side="long".
+    stop_loss = calculate_stop_loss(entry_price, atr_value, atr_multiplier, side="long")
+    if not 0 < stop_loss < entry_price:
+        return None
+    # 4. Call calculate_take_profit().
+    take_profit = calculate_take_profit(entry_price, stop_loss, reward_ratio, side="long")
+
+    # 5. Call calculate_position_size().
+    quantity = calculate_position_size(account_equity, risk_pct, entry_price, stop_loss)
+
+    # 6. If quantity is zero, return None.
+    if quantity <= 0:
+        return None
+
+    # 7. Call calculate_risk_reward().
+    risk_reward = calculate_risk_reward(entry_price, stop_loss, take_profit)
+
+    # 8. Return a dictionary containing:
+    #    symbol, strategy, side, entry_price, stop_loss,
+    #    take_profit, quantity, risk_reward
+    return {
+        "symbol": symbol,
+        "strategy": strategy_result["strategy"],
+        "side": "long",
+        "entry_price": entry_price,
+        "stop_loss": stop_loss,
+        "take_profit": take_profit,
+        "quantity": quantity,
+        "risk_reward": risk_reward,
     }

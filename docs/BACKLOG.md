@@ -4,6 +4,8 @@
 - [ ] 03 Strategy contract and EMA rules; acceptance: positive, negative and insufficient-data fixtures pass.
 - [ ] 04 Risk sizing and mandatory policy; acceptance: invalid stop, limit breach, missing/stale account data rejected.
 - [ ] 05 Paper gateway; acceptance: exact approval, duplicate protection, timeout reconciliation with mock; real paper order/status recorded separately.
+  - Before real paper orders: reject bars with missing sessions (compare dates with Alpaca's calendar) and confirm the latest daily bar is final.
+  - Replay must call `validate_bars` on loaded CSV bars before running a strategy.
 - [ ] 06 Market research agent; acceptance: sourced report over bounded watchlist, failure explicit.
 - [ ] 07 Research RAG; acceptance: permitted URL manifest, index, relevant results with source links, unsupported research excluded from execution.
 - [ ] 08 Trading strategy agent; acceptance: registered strategy and structured proposal, no direct broker access.

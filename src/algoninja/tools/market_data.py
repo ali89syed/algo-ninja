@@ -1,7 +1,7 @@
 """Completed daily price bars from Alpaca, with validation.
 
-A "bar" is one day's open, high, low, close and volume. Strategies only ever see
-bars that passed `validate_bars`, so bad or stale data cannot become a trade.
+A "bar" is one day's open, high, low, close and volume. `fetch_daily_bars` validates
+what it downloads. `load_bars_csv` does not, so its caller must call `validate_bars`.
 """
 
 from datetime import date, datetime, timedelta
@@ -59,7 +59,9 @@ def fetch_daily_bars(
     request = StockBarsRequest(
         symbol_or_symbols=symbol,
         timeframe=TimeFrame.Day,
-        start=datetime.combine(last_session - timedelta(days=HISTORY_DAYS), datetime.min.time()),
+        start=datetime.combine(
+            last_session - timedelta(days=HISTORY_DAYS), datetime.min.time(), MARKET_TIMEZONE
+        ),
         adjustment=Adjustment.SPLIT,  # without this, a stock split looks like a crash
         feed=DataFeed.IEX,  # the feed included with free Alpaca accounts
     )

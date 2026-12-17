@@ -6,6 +6,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "alpaca-py>=0.45.0",
     "langsmith>=0.16.12",
+    "mcp>=1.28,<2",
     "openai>=3.69.1",
     "pandas>=3.1.2",
     "pydantic>=2.14.4",

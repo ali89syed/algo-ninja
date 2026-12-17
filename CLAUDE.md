@@ -57,7 +57,7 @@ Layout under `src/algoninja/`: `agents/`, `tools/`, `strategies/`, `rag/`, `exec
 - Use a client order ID, and reconcile an ambiguous timeout before retrying. Report the broker's actual status; accepted is not filled.
 - Historical replay must be labeled, use no future information, and be unable to call the real submission function.
 - Agent loops, scans, retries and tool calls are bounded.
-- V1 is long-only, no leverage or shorts, one active order or position per symbol. Proposed ceilings: 1% account risk per trade, 3% daily drawdown stop.
+- V1 is long-only, no leverage or shorts, one active order or position per symbol. Proposed ceilings: 1% account risk per trade, 3% daily drawdown stop. A position is also capped at 10% of equity: reduce the quantity to fit (before approval) instead of rejecting the trade.
 - Ingest only URLs that are on an approved allowlist and permitted for storage. Keep restricted raw content out of Git.
 
 ## Working method
