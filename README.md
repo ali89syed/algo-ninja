@@ -1,6 +1,6 @@
 # AlgoNinja.ai: Research-Grounded Agentic Trading Desk
 
-AlgoNinja.ai is an educational, **paper-trading only** trading desk built from cooperating AI agents and deterministic Python. Agents research the market and propose trades. Fixed rules size the risk and gate every order, and a human approves each one before it reaches the Alpaca paper API. It is a capstone project and never touches real money.
+AlgoNinja.ai is an educational, **paper-trading only** trading desk built from cooperating AI agents and deterministic Python code. Agents research the market and propose trades. Fixed rules size the risk and gate every order, and a human approves each one before it reaches the Alpaca paper API. It is a capstone project and never touches real money.
 
 > **Status:** in progress, demo on Sunday, December 20, 2026. See [What works today](#what-works-today) for what is built and what is not.
 
