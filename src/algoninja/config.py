@@ -30,6 +30,9 @@ class Settings(BaseSettings):
 
 settings = Settings()
 
+# The stocks and ETFs the desk is allowed to research and trade.
+WATCHLIST = ["SPY", "QQQ", "IWM", "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "XLF"]
+
 
 def is_set(secret: SecretStr) -> str:
     """Describe a credential without revealing it."""

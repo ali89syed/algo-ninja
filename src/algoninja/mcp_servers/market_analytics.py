@@ -10,11 +10,9 @@ import pandas as pd
 from alpaca.trading.client import TradingClient
 from mcp.server.fastmcp import FastMCP
 
-from algoninja.config import settings
+from algoninja.config import WATCHLIST, settings
 from algoninja.strategies.ema_momentum import evaluate_strategy
 from algoninja.tools import market_data
-
-WATCHLIST = ["SPY", "QQQ", "IWM", "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "XLF"]
 
 mcp = FastMCP("Market Analytics")
 
@@ -38,17 +36,26 @@ def analyze_symbol(symbol: str) -> dict:
     # The agent reads the docstring above to decide when to use this tool.
 
     # 1. Tidy the input: remove surrounding spaces and make it upper case.
+    symbol = symbol.strip().upper()
 
     # 2. If the symbol is not in WATCHLIST, raise ValueError.
     #    A model chooses this input, so never trust it.
+    if symbol not in WATCHLIST:
+        raise ValueError(f"Symbol {symbol} is not in the watchlist.")
 
     # 3. Get the bars with load_bars().
+    bars = load_bars(symbol)
 
     # 4. Run evaluate_strategy() on the bars.
+    result = evaluate_strategy(bars)
 
     # 5. Return that result, with the "symbol" added to the dictionary.
+    result["symbol"] = symbol
+    result["timeframe"] = "1Day"
+    result["last_session"] = bars.index[-1].isoformat()
+    result["bar_count"] = len(bars)
 
-    raise NotImplementedError("Exercise 6b")
+    return result
 
 
 if __name__ == "__main__":
