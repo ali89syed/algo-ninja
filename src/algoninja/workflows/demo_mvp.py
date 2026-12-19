@@ -1,5 +1,6 @@
 """Offline, reproducible demonstration using the existing deterministic strategy."""
 from uuid import uuid4
+
 from algoninja.execution.approval import check_approval
 from algoninja.execution.trade_validator import normalize_proposal, validate_trade
 from algoninja.storage import trade_journal as journal
@@ -10,7 +11,8 @@ DEMO_ACCOUNT = {"paper": True, "status":"ACTIVE","trading_blocked":False,
 
 def replay_scan():
     import pandas as pd
-    from algoninja.strategies.ema_momentum import evaluate_strategy, build_trade_proposal
+
+    from algoninja.strategies.ema_momentum import build_trade_proposal, evaluate_strategy
     closes = [110-i*.08 for i in range(180)] + [95.6+i*.5 for i in range(1,100)]
     bars = pd.DataFrame({"open":closes,"close":closes,
                          "high":[c+1 for c in closes],"low":[c-1 for c in closes],

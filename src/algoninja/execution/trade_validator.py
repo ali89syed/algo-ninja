@@ -1,13 +1,13 @@
 """Deterministic, long-only paper-trading policy. No API or LLM calls."""
-from decimal import Decimal, InvalidOperation, ROUND_DOWN, ROUND_UP
 import math
+from decimal import ROUND_DOWN, ROUND_UP, Decimal, InvalidOperation
 
 WATCHLIST = ("SPY", "QQQ", "IWM", "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "XLF")
 STRATEGY = "EMA 20/50 Momentum"
 
 def number(value):
     if isinstance(value, bool):
-        raise ValueError("Boolean is not a number")
+        raise ValueError("Boolean is not a number")  # noqa: TRY004 callers catch ValueError
     try:
         n = Decimal(str(value))
     except (InvalidOperation, TypeError, ValueError):
@@ -53,7 +53,7 @@ def validate_trade(proposal, account, positions, open_orders, max_risk_pct=0.01)
         pct = number(max_risk_pct)
         if not (0 < pct <= Decimal(".01") and equity > 0 and prior > 0 and cash >= 0 and bp >= 0):
             raise ValueError("Invalid account or risk ceiling")
-        if not (Decimal("1") <= e and 0 < s < e < t and q > 0 and q == int(q)):
+        if not (Decimal(1) <= e and 0 < s < e < t and q > 0 and q == int(q)):
             raise ValueError("Invalid prices or whole-share quantity")
         if any(x != x.quantize(Decimal(".01")) for x in (e,s,t)):
             raise ValueError("Prices must be rounded before approval")

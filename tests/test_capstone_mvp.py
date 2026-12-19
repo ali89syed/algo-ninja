@@ -1,16 +1,16 @@
 """Offline acceptance tests, also runnable via pytest."""
-from copy import deepcopy
-from datetime import UTC, datetime, timedelta
-from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch, MagicMock
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
 from algoninja.execution.approval import approve, check_approval
-from algoninja.execution.trade_validator import validate_trade, normalize_proposal
-from algoninja.execution.gateway import submit_paper_trade, client_order_id
+from algoninja.execution.gateway import client_order_id, submit_paper_trade
+from algoninja.execution.trade_validator import normalize_proposal, validate_trade
+from algoninja.rag.knowledge import retrieve
 from algoninja.storage import trade_journal as journal
 from algoninja.workflows.demo_mvp import DEMO_ACCOUNT, simulate_trade
-from algoninja.rag.knowledge import retrieve
 
 PROPOSAL={"symbol":"AAPL","strategy":"EMA 20/50 Momentum","side":"long",
           "entry_price":100.0,"stop_loss":96.0,"take_profit":108.0,"quantity":25,
@@ -94,3 +94,10 @@ class TestMVP(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
+
+class TestRetrievalSources(unittest.TestCase):
+    def test_folder_readme_is_never_a_source(self):
+        for query in ("research news replay", "store only original licensed research notes"):
+            sources = [d["source"] for d in retrieve(query)]
+            self.assertNotIn("README.md", sources)

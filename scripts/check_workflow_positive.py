@@ -1,6 +1,6 @@
 import asyncio
 from pprint import pprint
-from unittest.mock import patch, AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from algoninja.workflows.state import create_initial_state
 from algoninja.workflows.trading_workflow import (

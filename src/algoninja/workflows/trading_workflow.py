@@ -1,13 +1,14 @@
 """The LangGraph workflow that connects the nodes."""
 
-from langgraph.graph import StateGraph, START, END
+from langgraph.graph import END, START, StateGraph
 
-from algoninja.workflows.state import TradingState
 from algoninja.workflows.nodes import (
-    trading_strategy_node,
     market_research_node,
     trade_proposal_node,
+    trading_strategy_node,
 )
+from algoninja.workflows.state import TradingState
+
 
 def route_entry(state: TradingState) -> str:
     """Choose the first node based on the requested mode."""

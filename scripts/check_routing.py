@@ -2,9 +2,9 @@ from langgraph.graph import END
 
 from algoninja.workflows.state import create_initial_state
 from algoninja.workflows.trading_workflow import (
-    route_entry,
-    route_after_strategy,
     route_after_research,
+    route_after_strategy,
+    route_entry,
 )
 
 state = create_initial_state(["AAPL", "NVDA"])

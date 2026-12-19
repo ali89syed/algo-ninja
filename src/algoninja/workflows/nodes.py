@@ -3,13 +3,13 @@ import json
 
 from langchain_core.messages import ToolMessage
 
-from algoninja.agents.trading_strategy import build_agent
-from algoninja.workflows.state import TradingState
-
 from algoninja.agents.market_research import (
     build_market_research_agent,
 )
+from algoninja.agents.trading_strategy import build_agent
 from algoninja.strategies.ema_momentum import build_trade_proposal
+from algoninja.workflows.state import TradingState
+
 
 def extract_strategy_results(messages: list) -> list[dict]:
     """Extract strategy results from MCP tool messages."""
@@ -148,7 +148,7 @@ async def market_research_node(state: TradingState) -> dict:
 
         except Exception as e:
             # Handle failures individually and record errors.
-            errors.append(f"Error researching {symbol}: {str(e)}")
+            errors.append(f"Error researching {symbol}: {e!s}")
 
     # 6. Return updated fields:
     #    research_reports
@@ -185,6 +185,7 @@ def trade_proposal_node(state: TradingState) -> dict:
     if account_equity is None or account_equity <= 0:
         return {
             "trade_proposals": [],
+            "errors": [*state["errors"], "Account equity missing or invalid; no proposal built."],
             "status": "no_proposals"
         }
 
@@ -210,19 +211,6 @@ def trade_proposal_node(state: TradingState) -> dict:
             if proposal and all(p["symbol"] != symbol for p in proposals):
                 proposals.append(proposal)
 
-    # 6. Check whether the result's symbol is in candidates
-    #    and the signal is BUY.
-        if symbol in state["candidates"] and signal == "BUY":
-            # 7. Call build_trade_proposal() using:
-            #    symbol
-            #    strategy_result
-            #    account_equity
-            proposal = build_trade_proposal(symbol, strategy_result, account_equity)
-
-            # 8. If the proposal is not None, append it.
-            #    Avoid duplicate proposals for the same symbol.
-            if proposal and all(p["symbol"] != symbol for p in proposals):
-                proposals.append(proposal)
     # 9. Return:
     #    trade_proposals: proposals
     #    status: "proposals_ready" or "no_proposals"

@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 AlgoNinja.ai is an educational, single-user, **paper-trading only** agentic trading desk, built as a capstone for a live demo on Sunday, December 20, 2026.
 
-Work proceeds in stages from `docs/BACKLOG.md`. Built so far: settings (`config.py`), Alpaca daily bars (`tools/market_data.py`) and a credential smoke test. The documents in `docs/` describe the intended system, which is mostly not built yet:
+Work proceeds in stages from `docs/BACKLOG.md`. Built so far: settings, Alpaca daily bars, indicators, the EMA 20/50 strategy and risk maths, a read-only Market Analytics MCP server, the Trading Strategy and Market Research agents, an AI assistant, a LangGraph scan/research workflow, trade validation, approval, the paper execution gateway, the SQLite journal, local strategy-note retrieval and the Streamlit app (`ui/algoninja_app.py`, with an offline replay mode). Not built: the Performance Analyst, a vector store and DeepEval. The documents in `docs/` describe the intended system, (parts of it are still future work):
 
 - `docs/BRD.md`: requirements (FR-01 to FR-15), P0/P1/P2 scope tiers, risk policy, evaluation minimums, delivery plan
 - `docs/ARCHITECTURE.md`: agent graph, data contracts, research pipeline, implementation order
@@ -26,6 +26,8 @@ uv run ruff format .                                      # format
 uv run python -m algoninja.config                         # show which credentials are set
 uv run python scripts/smoke_test.py                       # live, read-only service checks
 uv run python scripts/make_fixtures.py                    # rebuild the synthetic test bars
+uv run streamlit run ui/algoninja_app.py              # the demo app (run from the repo root)
+uv run python scripts/check_mvp_replay.py             # offline replay check, no keys
 ```
 
 Python 3.12. The package is installed into `.venv` by `uv sync`, so no `PYTHONPATH` is needed.

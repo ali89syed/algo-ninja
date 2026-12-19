@@ -27,3 +27,14 @@ def test_each_state_gets_its_own_lists():
     second = create_initial_state(["MSFT"])
     first["errors"].append("boom")
     assert second["errors"] == []
+
+
+def test_trade_proposal_node_records_an_error_without_equity():
+    from algoninja.workflows.nodes import trade_proposal_node
+
+    state = create_initial_state(["AAPL"])
+    state["candidates"] = ["AAPL"]
+    state["account_equity"] = None
+    result = trade_proposal_node(state)
+    assert result["trade_proposals"] == []
+    assert any("equity" in error.lower() for error in result["errors"])

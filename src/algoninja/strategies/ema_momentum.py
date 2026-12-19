@@ -1,18 +1,18 @@
-import pandas as pd
 import math
-from algoninja.tools.indicators import ema, atr
 
+import pandas as pd
+
+from algoninja.tools.indicators import atr, ema
+from algoninja.tools.risk_management import (
+    calculate_position_size,
+    calculate_risk_reward,
+    calculate_stop_loss,
+    calculate_take_profit,
+)
 from algoninja.tools.signals import (
     crossover,
     crossunder,
     detect_trend,
-)
-
-from algoninja.tools.risk_management import (
-    calculate_stop_loss,
-    calculate_take_profit,
-    calculate_position_size,
-    calculate_risk_reward,
 )
 
 

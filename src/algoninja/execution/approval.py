@@ -1,7 +1,8 @@
 """The UI explicitly approves one exact, normalized proposal for five minutes."""
-from datetime import UTC, datetime
 import hashlib
 import json
+from datetime import UTC, datetime
+
 
 def fingerprint(proposal):
     return hashlib.sha256(json.dumps(proposal, sort_keys=True, allow_nan=False,

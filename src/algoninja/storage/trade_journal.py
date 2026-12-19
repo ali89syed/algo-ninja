@@ -1,9 +1,9 @@
 """Local SQLite journal; atomic claims prevent repeated submission after reruns."""
+import json
+import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime
-import json
 from pathlib import Path
-import sqlite3
 
 DEFAULT_PATH = Path("data/runtime/trade_journal.sqlite3")
 

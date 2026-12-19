@@ -1,14 +1,14 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from alpaca.trading.client import TradingClient
 
 from algoninja.config import settings
-from algoninja.tools.market_data import (
-    make_data_client,
-    find_last_completed_session,
-    fetch_daily_bars,
-)
 from algoninja.strategies.ema_momentum import evaluate_strategy
+from algoninja.tools.market_data import (
+    fetch_daily_bars,
+    find_last_completed_session,
+    make_data_client,
+)
 
 
 def main():
@@ -27,7 +27,7 @@ def main():
 
     print("\n========== MARKET CALENDAR ==========")
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     last_session = find_last_completed_session(
         trading_client, now

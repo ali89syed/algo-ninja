@@ -1,8 +1,8 @@
 import asyncio
 from pprint import pprint
 
-from algoninja.workflows.state import create_initial_state
 from algoninja.workflows.nodes import market_research_node
+from algoninja.workflows.state import create_initial_state
 
 
 async def main():

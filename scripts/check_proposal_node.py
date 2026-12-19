@@ -1,8 +1,7 @@
 from pprint import pprint
 
-from algoninja.workflows.state import create_initial_state
 from algoninja.workflows.nodes import trade_proposal_node
-
+from algoninja.workflows.state import create_initial_state
 
 state = create_initial_state(["AAPL"])
 

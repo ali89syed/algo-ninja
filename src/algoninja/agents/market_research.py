@@ -1,13 +1,12 @@
 """Deep research agent for stock market intelligence."""
 
 from deepagents import create_deep_agent
-from langchain_openai import ChatOpenAI
-from langchain.tools import tool
 from langchain.agents.middleware import TodoListMiddleware
+from langchain.tools import tool
+from langchain_openai import ChatOpenAI
 
 from algoninja.config import settings
 from algoninja.tools.web_search import search_market_news
-
 
 RESEARCHER_PROMPT = """
 You are AlgoNinja's Market Research Specialist.

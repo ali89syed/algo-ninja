@@ -2,7 +2,7 @@
 
 AlgoNinja.ai is an educational, **paper-trading only** trading desk built from cooperating AI agents and deterministic Python code. Agents research the market and propose trades. Fixed rules size the risk and gate every order, and a human approves each one before it reaches the Alpaca paper API. It is a capstone project and never touches real money.
 
-> **Status:** in progress, demo on Sunday, December 20, 2026. See [What works today](#what-works-today) for what is built and what is not.
+> **Status:** MVP complete for the Sunday, December 20, 2026 demo. See [What works today](#what-works-today) for what is built and what is not.
 
 ## What It Does
 
@@ -71,17 +71,20 @@ Risk ceilings: **1%** account risk per trade, **10%** of equity per position, **
 | Risk maths: stop, target, position size, reward ratio | Done | `tools/risk_management.py` |
 | EMA 20/50 strategy and trade proposal | Done | `strategies/ema_momentum.py` |
 | Market Analytics MCP server (`analyze_symbol`) | Done | `mcp_servers/market_analytics.py` |
-| Trading Strategy agent (MCP client) | Written, live run pending | `agents/trading_strategy.py` |
-| Market Research agent | Written, live run pending | `agents/market_research.py` |
-| AI assistant tab (strategy agent + MCP + local notes, tool calls shown) | Done | `agents/assistant.py`, `ui/algoninja_app.py` |
-| Web news search (Tavily) | In progress | `tools/web_search.py` |
-| 10% position cap | Next | `strategies/ema_momentum.py` |
-| Risk gate, approval, broker, gateway | Planned | `execution/` |
-| SQLite journal | Planned | `storage/` |
-| Research RAG (notes with source metadata, Chroma) | Planned | `rag/` |
-| Router and LangGraph workflow | Planned | |
-| Streamlit UI and labeled replay mode | Planned | `ui/` |
-| Evaluations (routing, retrieval, faithfulness) | Planned | `evals/` |
+| Trading Strategy agent (MCP client + local strategy notes) | Done, live-tested | `agents/trading_strategy.py` |
+| Market Research agent (Deep Agents + Tavily) | Done, live-tested | `agents/market_research.py` |
+| AI assistant tab (tool calls, retrieved notes and answer shown) | Done, live-tested | `agents/assistant.py`, `ui/algoninja_app.py` |
+| Web news search (Tavily, last 7 days, secret-safe errors) | Done | `tools/web_search.py` |
+| Trade validation: 1% risk, 10% position cap (quantity reduced), 3% drawdown stop | Done | `execution/trade_validator.py` |
+| Approval bound to the exact proposal, expires in 5 minutes | Done | `execution/approval.py` |
+| Paper execution gateway: revalidation, client order ID, timeout reconciliation | Done (mocked tests; live submit needs market hours) | `execution/gateway.py`, `execution/paper_broker.py` |
+| SQLite trade journal with atomic claims | Done | `storage/trade_journal.py` |
+| Strategy notes and keyword retrieval with filename citations | Done | `rag/knowledge.py`, `data/knowledge/` |
+| LangGraph workflow (scan, research) | Done | `workflows/` |
+| Streamlit UI with labeled offline replay mode | Done | `ui/algoninja_app.py`, `workflows/demo_mvp.py` |
+| Retrieval evaluation (MRR) | Done (3 cases) | `evals/mvp_retrieval.py` |
+| Performance Analyst agent, review mode | Not built | |
+| Chroma vector store and precision@k, DeepEval | Not built | |
 
 The full requirement list is in [the BRD](docs/BRD.md), with ordered work items in [the backlog](docs/BACKLOG.md).
 
@@ -110,9 +113,10 @@ algoninja-ai/
 │   ├── agents/
 │   │   ├── market_research.py   # news research supervisor + researcher subagent
 │   │   └── trading_strategy.py  # MCP client agent that proposes trades
-│   ├── execution/            # risk gate, approval, broker, gateway (planned)
-│   ├── storage/              # SQLite journal (planned)
-│   └── rag/                  # research notes and retrieval (planned)
+│   ├── workflows/            # LangGraph state, nodes, graph, offline replay demo
+│   ├── execution/            # validator, approval, paper broker, gateway (only place orders are sent)
+│   ├── storage/              # SQLite trade journal
+│   └── rag/                  # strategy-note retrieval
 ├── scripts/                  # live, read-only check scripts and fixture builder
 ├── tests/                    # pytest, no network or keys needed
 ├── data/
@@ -202,6 +206,8 @@ Tests run offline using a saved fixture of synthetic bars and a fake Tavily clie
 - [Business requirements](docs/BRD.md)
 - [Technical design](docs/ARCHITECTURE.md)
 - [Implementation backlog](docs/BACKLOG.md)
+- [Capstone presentation (PowerPoint)](docs/presentation/AlgoNinja_Capstone_Demo.pptx)
+- [Demo script](docs/MVP_DEMO.md) and [implementation notes](CLAUDE_IMPLEMENTATION.md)
 
 ## Disclaimer
 

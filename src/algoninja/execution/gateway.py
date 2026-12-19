@@ -1,9 +1,11 @@
 """Only this module submits paper orders. No LLM exposure."""
-from datetime import UTC, datetime
 import hashlib
+from datetime import UTC, datetime
+
 from algoninja.execution.approval import check_approval
 from algoninja.execution.trade_validator import normalize_proposal, validate_trade
 from algoninja.storage import trade_journal as journal
+
 
 def client_order_id(proposal):
     raw = f"{proposal['mode']}|{proposal['symbol']}|{proposal['last_session']}|{proposal['strategy']}"
@@ -24,7 +26,7 @@ def snapshot(client):
 
 def build_order_request(proposal):
     from alpaca.trading.enums import OrderClass, OrderSide, TimeInForce
-    from alpaca.trading.requests import LimitOrderRequest, TakeProfitRequest, StopLossRequest
+    from alpaca.trading.requests import LimitOrderRequest, StopLossRequest, TakeProfitRequest
     return LimitOrderRequest(symbol=proposal["symbol"], qty=proposal["quantity"],
         side=OrderSide.BUY, time_in_force=TimeInForce.DAY, order_class=OrderClass.BRACKET,
         limit_price=proposal["entry_price"], client_order_id=client_order_id(proposal),
@@ -32,8 +34,9 @@ def build_order_request(proposal):
         stop_loss=StopLossRequest(stop_price=proposal["stop_loss"]))
 
 def _paper_client():
-    from algoninja.config import settings
     from alpaca.trading.client import TradingClient
+
+    from algoninja.config import settings
     if settings.alpaca_paper is not True:
         raise ValueError("ALPACA_PAPER must be true")
     return TradingClient(settings.alpaca_api_key.get_secret_value(),
@@ -58,6 +61,7 @@ def _verify_signal(proposal, account):
 def _verify_market(client, proposal):
     from alpaca.data.enums import DataFeed
     from alpaca.data.requests import StockLatestQuoteRequest
+
     from algoninja.config import settings
     from algoninja.tools.market_data import make_data_client
     if not client.get_clock().is_open:

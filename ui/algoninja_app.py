@@ -2,13 +2,15 @@
 import asyncio
 import uuid
 from pathlib import Path
+
 import streamlit as st
+
 from algoninja.agents.assistant import KNOWLEDGE_TOOL, ask_assistant, tracing_status
 from algoninja.execution.approval import approve, check_approval, fingerprint
+from algoninja.execution.gateway import _paper_client, reconcile, snapshot, submit_paper_trade
 from algoninja.execution.trade_validator import WATCHLIST, normalize_proposal, validate_trade
-from algoninja.execution.gateway import submit_paper_trade, reconcile, snapshot, _paper_client
-from algoninja.storage import trade_journal as journal
 from algoninja.rag.knowledge import answer_question
+from algoninja.storage import trade_journal as journal
 from algoninja.workflows.demo_mvp import DEMO_ACCOUNT, replay_scan, simulate_trade
 
 LOGO = Path(__file__).parent / "assets" / "algoninja_logo.png"

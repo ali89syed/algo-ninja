@@ -1,4 +1,4 @@
-"""search_news, tested with a fake Tavily so no network or key is needed."""
+"""search_market_news, tested with a fake Tavily so no network or key is needed."""
 
 import pytest
 
@@ -41,7 +41,7 @@ def test_results_are_reshaped_and_stamped(monkeypatch):
     )
     use_fake(monkeypatch, fake)
 
-    results = web_search.search_news("  NVDA news  ", max_results=2)
+    results = web_search.search_market_news("  NVDA news  ", max_results=2)
 
     assert fake.calls[0][0] == "NVDA news"
     assert fake.calls[0][1]["topic"] == "news"
@@ -59,7 +59,7 @@ def test_result_count_is_capped(monkeypatch):
     fake = FakeTavily({"results": []})
     use_fake(monkeypatch, fake)
 
-    web_search.search_news("AAPL", max_results=500)
+    web_search.search_market_news("AAPL", max_results=500)
 
     assert fake.calls[0][1]["max_results"] == web_search.MAX_RESULTS
 
@@ -68,14 +68,14 @@ def test_empty_query_is_rejected(monkeypatch):
     use_fake(monkeypatch, FakeTavily({"results": []}))
 
     with pytest.raises(ValueError):
-        web_search.search_news("   ")
+        web_search.search_market_news("   ")
 
 
 def test_provider_failure_is_reported_without_its_message(monkeypatch):
     use_fake(monkeypatch, FakeTavily(error=RuntimeError("bad key tvly-SECRET")))
 
     with pytest.raises(web_search.SearchFailed) as problem:
-        web_search.search_news("AAPL")
+        web_search.search_market_news("AAPL")
 
     assert "RuntimeError" in str(problem.value)
     assert "SECRET" not in str(problem.value)
