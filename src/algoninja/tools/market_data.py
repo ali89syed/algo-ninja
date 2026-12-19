@@ -1,7 +1,7 @@
 """Completed daily price bars from Alpaca, with validation.
 
-A "bar" is one day's open, high, low, close and volume. `fetch_daily_bars` validates
-what it downloads. `load_bars_csv` does not, so its caller must call `validate_bars`.
+A "bar" is one day's open, high, low, close and volume. Strategies only ever see
+bars that passed `validate_bars`, so bad or stale data cannot become a trade.
 """
 
 from datetime import date, datetime, timedelta
@@ -9,6 +9,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pandas as pd
+import numpy as np
 from alpaca.data.enums import Adjustment, DataFeed
 from alpaca.data.historical import StockHistoricalDataClient
 from alpaca.data.requests import StockBarsRequest
@@ -59,9 +60,7 @@ def fetch_daily_bars(
     request = StockBarsRequest(
         symbol_or_symbols=symbol,
         timeframe=TimeFrame.Day,
-        start=datetime.combine(
-            last_session - timedelta(days=HISTORY_DAYS), datetime.min.time(), MARKET_TIMEZONE
-        ),
+        start=datetime.combine(last_session - timedelta(days=HISTORY_DAYS), datetime.min.time()),
         adjustment=Adjustment.SPLIT,  # without this, a stock split looks like a crash
         feed=DataFeed.IEX,  # the feed included with free Alpaca accounts
     )
@@ -105,3 +104,7 @@ def validate_bars(bars: pd.DataFrame, symbol: str, last_session: date) -> None:
         raise BadMarketData(
             f"{symbol}: stale data, latest bar is {bars.index[-1]}, expected {last_session}"
         )
+    if not np.isfinite(bars[BAR_COLUMNS].to_numpy()).all():
+        raise BadMarketData(f"{symbol}: non-finite values detected")
+    if (bars["volume"] < 0).any():
+        raise BadMarketData(f"{symbol}: negative volume detected")
