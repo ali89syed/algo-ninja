@@ -1,0 +1,33 @@
+# AlgoNinja theme: the logo's near-black background, ninja green and gold.
+# Locked dark look. Edits apply on the next rerun.
+[theme]
+base = "dark"
+primaryColor = "#1b7f63"            # ninja green; keeps white button text readable
+backgroundColor = "#0c0e0f"         # same as the logo background
+secondaryBackgroundColor = "#131c1a"
+textColor = "#e8efea"
+linkColor = "#d8b25a"               # gold
+borderColor = "#25332f"
+codeBackgroundColor = "#131c1a"
+codeTextColor = "#d8b25a"
+baseRadius = "medium"
+
+greenColor = "#73cf6d"              # the ninja's eyes
+redColor = "#e5483b"                # the candlestick
+orangeColor = "#d8b25a"
+yellowColor = "#e6c36a"
+blueColor = "#5aa9c9"
+violetColor = "#a78bd6"
+grayColor = "#8a9a94"
+
+chartCategoricalColors = ["#73cf6d", "#d8b25a", "#e5483b", "#4fb3a5", "#5aa9c9", "#a78bd6", "#8a9a94"]
+
+[theme.sidebar]
+backgroundColor = "#0c0e0f"         # blends with the logo image
+secondaryBackgroundColor = "#131c1a"
+textColor = "#e8efea"
+linkColor = "#d8b25a"
+borderColor = "#25332f"
+codeBackgroundColor = "#131c1a"
+codeTextColor = "#d8b25a"
+primaryColor = "#1b7f63"

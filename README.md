@@ -73,6 +73,7 @@ Risk ceilings: **1%** account risk per trade, **10%** of equity per position, **
 | Market Analytics MCP server (`analyze_symbol`) | Done | `mcp_servers/market_analytics.py` |
 | Trading Strategy agent (MCP client) | Written, live run pending | `agents/trading_strategy.py` |
 | Market Research agent | Written, live run pending | `agents/market_research.py` |
+| AI assistant tab (strategy agent + MCP + local notes, tool calls shown) | Done | `agents/assistant.py`, `ui/algoninja_app.py` |
 | Web news search (Tavily) | In progress | `tools/web_search.py` |
 | 10% position cap | Next | `strategies/ema_momentum.py` |
 | Risk gate, approval, broker, gateway | Planned | `execution/` |
@@ -171,6 +172,7 @@ uv run python scripts/check_mcp.py             # start the MCP server and call a
 uv run python scripts/check_web_search.py      # live Tavily news search
 uv run python scripts/check_trading_agent.py   # strategy agent via MCP (uses OpenAI)
 uv run python scripts/check_market_research.py # research agent (uses OpenAI and Tavily)
+uv run python scripts/check_assistant.py       # assistant picks MCP + knowledge tools (uses OpenAI)
 uv run python scripts/make_fixtures.py         # rebuild the synthetic test bars
 ```
 
