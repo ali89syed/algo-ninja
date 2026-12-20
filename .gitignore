@@ -232,3 +232,9 @@ logs/
 data/raw/
 data/processed/
 data/vector_store/
+
+# Local-only files (not shared on GitHub)
+.streamlit/
+.python-version
+CLAUDE.md
+CLAUDE_IMPLEMENTATION.md
