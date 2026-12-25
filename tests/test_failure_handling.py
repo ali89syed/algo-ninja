@@ -81,7 +81,9 @@ def test_with_deadline_stops_a_hanging_call():
 # ---------- credentials ----------
 
 def set_keys(monkeypatch, *, openai="", tavily="", alpaca=""):
+    """Set every field service_status() reads, so the result never depends on a local .env."""
     s = failures.settings
+    monkeypatch.setattr(s, "openai_model", "test-model")
     monkeypatch.setattr(s, "openai_api_key", SecretStr(openai))
     monkeypatch.setattr(s, "tavily_api_key", SecretStr(tavily))
     monkeypatch.setattr(s, "alpaca_api_key", SecretStr(alpaca))
