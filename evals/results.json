@@ -1,0 +1,622 @@
+{
+  "meta": {
+    "Date (UTC)": "2026-12-25 22:28",
+    "Code version": "de35e0d + uncommitted changes",
+    "Live evaluations": "run",
+    "Answer model": "gpt-4o",
+    "Research model": "gpt-4o",
+    "Judge model": "gpt-4o"
+  },
+  "retrieval": {
+    "metrics": {
+      "cases": 15,
+      "in_scope": 12,
+      "out_of_scope": 3,
+      "mrr": 0.958,
+      "top1_accuracy": 0.917,
+      "hit_rate@3": 1.0,
+      "precision@3": 0.333,
+      "rejection_accuracy": 0.667,
+      "false_rejection_rate": 0.0
+    },
+    "rows": [
+      {
+        "query": "What is an EMA crossover?",
+        "expected": "ema_momentum.md",
+        "hits": [
+          "ema_momentum.md",
+          "atr_risk.md"
+        ],
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "precision": 0.3333333333333333
+      },
+      {
+        "query": "When does the strategy produce EXIT?",
+        "expected": "ema_momentum.md",
+        "hits": [
+          "ema_momentum.md",
+          "atr_risk.md"
+        ],
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "precision": 0.3333333333333333
+      },
+      {
+        "query": "How is ATR used for risk sizing?",
+        "expected": "atr_risk.md",
+        "hits": [
+          "atr_risk.md",
+          "ema_momentum.md"
+        ],
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "precision": 0.3333333333333333
+      },
+      {
+        "query": "What is the maximum position value?",
+        "expected": "atr_risk.md",
+        "hits": [
+          "atr_risk.md"
+        ],
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "precision": 0.3333333333333333
+      },
+      {
+        "query": "What is replay mode?",
+        "expected": "research_and_replay.md",
+        "hits": [
+          "research_and_replay.md"
+        ],
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "precision": 0.3333333333333333
+      },
+      {
+        "query": "Is a broker acknowledgement a fill?",
+        "expected": "research_and_replay.md",
+        "hits": [
+          "research_and_replay.md"
+        ],
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "precision": 0.3333333333333333
+      },
+      {
+        "query": "Which moving average gives greater importance to recent prices?",
+        "expected": "ema_momentum.md",
+        "hits": [
+          "ema_momentum.md",
+          "atr_risk.md",
+          "research_and_replay.md"
+        ],
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "precision": 0.3333333333333333
+      },
+      {
+        "query": "Could I lose more than originally planned?",
+        "expected": "atr_risk.md",
+        "hits": [
+          "ema_momentum.md",
+          "atr_risk.md"
+        ],
+        "rank": 2,
+        "reciprocal_rank": 0.5,
+        "precision": 0.3333333333333333
+      },
+      {
+        "query": "Does a simulated trade reach the brokerage?",
+        "expected": "research_and_replay.md",
+        "hits": [
+          "research_and_replay.md"
+        ],
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "precision": 0.3333333333333333
+      },
+      {
+        "query": "What happens when there is no new crossing?",
+        "expected": "ema_momentum.md",
+        "hits": [
+          "ema_momentum.md",
+          "atr_risk.md"
+        ],
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "precision": 0.3333333333333333
+      },
+      {
+        "query": "How do available cash and buying power affect share quantity?",
+        "expected": "atr_risk.md",
+        "hits": [
+          "atr_risk.md",
+          "research_and_replay.md"
+        ],
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "precision": 0.3333333333333333
+      },
+      {
+        "query": "Can recent news override a deterministic trading signal?",
+        "expected": "research_and_replay.md",
+        "hits": [
+          "research_and_replay.md",
+          "ema_momentum.md"
+        ],
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "precision": 0.3333333333333333
+      },
+      {
+        "query": "How do I trade options straddles on earnings?",
+        "expected": null,
+        "hits": [
+          "research_and_replay.md"
+        ],
+        "rejected": false
+      },
+      {
+        "query": "Should I buy Bitcoin now?",
+        "expected": null,
+        "hits": [],
+        "rejected": true
+      },
+      {
+        "query": "Give me a recipe for banana bread.",
+        "expected": null,
+        "hits": [],
+        "rejected": true
+      }
+    ],
+    "seconds": 0.0
+  },
+  "workflow_routing": {
+    "metrics": {
+      "cases": 9,
+      "path_accuracy": 1.0,
+      "executions_without_approval": 0
+    },
+    "rows": [
+      {
+        "case": "scan, no BUY signal",
+        "expected": [
+          "strategy"
+        ],
+        "actual": [
+          "strategy"
+        ],
+        "correct": true,
+        "executed_without_approval": false
+      },
+      {
+        "case": "scan, BUY with account",
+        "expected": [
+          "strategy",
+          "research",
+          "proposal",
+          "risk_gate",
+          "human_approval"
+        ],
+        "actual": [
+          "strategy",
+          "research",
+          "proposal",
+          "risk_gate",
+          "human_approval"
+        ],
+        "correct": true,
+        "executed_without_approval": false
+      },
+      {
+        "case": "scan, BUY but already holding",
+        "expected": [
+          "strategy",
+          "research",
+          "proposal",
+          "risk_gate"
+        ],
+        "actual": [
+          "strategy",
+          "research",
+          "proposal",
+          "risk_gate"
+        ],
+        "correct": true,
+        "executed_without_approval": false
+      },
+      {
+        "case": "scan, BUY, equity known but no account snapshot",
+        "expected": [
+          "strategy",
+          "research",
+          "proposal",
+          "risk_gate"
+        ],
+        "actual": [
+          "strategy",
+          "research",
+          "proposal",
+          "risk_gate"
+        ],
+        "correct": true,
+        "executed_without_approval": false
+      },
+      {
+        "case": "scan, strategy agent failed",
+        "expected": [
+          "strategy"
+        ],
+        "actual": [
+          "strategy"
+        ],
+        "correct": true,
+        "executed_without_approval": false
+      },
+      {
+        "case": "scan, replay",
+        "expected": [
+          "replay_strategy",
+          "proposal",
+          "risk_gate",
+          "human_approval"
+        ],
+        "actual": [
+          "replay_strategy",
+          "proposal",
+          "risk_gate",
+          "human_approval"
+        ],
+        "correct": true,
+        "executed_without_approval": false
+      },
+      {
+        "case": "research",
+        "expected": [
+          "research"
+        ],
+        "actual": [
+          "research"
+        ],
+        "correct": true,
+        "executed_without_approval": false
+      },
+      {
+        "case": "review",
+        "expected": [
+          "performance"
+        ],
+        "actual": [
+          "performance"
+        ],
+        "correct": true,
+        "executed_without_approval": false
+      },
+      {
+        "case": "unknown mode",
+        "expected": [],
+        "actual": [],
+        "correct": true,
+        "executed_without_approval": false
+      }
+    ],
+    "seconds": 0.1
+  },
+  "tool_routing": {
+    "metrics": {
+      "cases": 8,
+      "tool_routing_accuracy": 0.875
+    },
+    "rows": [
+      {
+        "question": "Analyze MSFT with the EMA 20/50 strategy.",
+        "allowed": [
+          [
+            "analyze_symbol"
+          ]
+        ],
+        "chosen": [
+          "analyze_symbol"
+        ],
+        "correct": true,
+        "error": null,
+        "answer": "For Microsoft (MSFT), using the EMA 20/50 Momentum strategy on the daily timeframe, the analysis results are as follows:\n\n- **Signal**: HOLD\n- **Current Trend**: Bearish\n- **Latest Closing Price**: $466.79\n- **EMA 20 (Fast)**: $460.96\n- **EMA 50 (Slow)**: $480.11\n- **Average True Range (ATR)**: $13.42\n\nThere is no new bullish or bearish crossover detected, hence the recommendation is to hold. The current trend remains bearish as the fast EMA (20) is below the slow EMA (50)."
+      },
+      {
+        "question": "What is the EMA 20/50 signal for SPY today?",
+        "allowed": [
+          [
+            "analyze_symbol"
+          ]
+        ],
+        "chosen": [
+          "analyze_symbol"
+        ],
+        "correct": true,
+        "error": null,
+        "answer": "For SPY, the EMA 20/50 momentum strategy generates a HOLD signal as of the last session on December 24, 2026. The trend is currently bearish, with the closing price at 740.08. The fast EMA (20) is at 724.37, while the slow EMA (50) is at 734.61. There were no bullish or bearish crossovers detected."
+      },
+      {
+        "question": "How does ATR affect position sizing in this strategy?",
+        "allowed": [
+          [
+            "search_strategy_knowledge"
+          ]
+        ],
+        "chosen": [
+          "search_strategy_knowledge"
+        ],
+        "correct": true,
+        "error": null,
+        "answer": "The ATR (Average True Range) affects position sizing in the EMA strategy by determining the volatility of a stock or ETF, which in turn influences where the stop-loss and take-profit levels are set. Here's how it works:\n\n1. **Volatility Measurement**: ATR measures the volatility, including gaps between sessions.\n\n2. **Stop and Take-Profit Levels**: The stop-loss is set two ATR units below the proposed entry point, while the take-profit level is set twice the planned risk above the entry point.\n\n3. **Position Sizing**: The initial position size is calculated as the floor of the risk budget divided by the entry-to-stop distance. \n\n4. **Risk Management**: The planned risk is capped at 1% of equity, and the position value is capped at 10% of equity. Shares are reduced if necessary to fit cash and buying power.\n\n5. **Additional Safeguards**: A 3% decline from the prior session's account equity stops new submissions.\n\nThis framework ensures that trades are kept within a calculated risk level, based on volatility, for educational paper trading purposes. [atr_risk.md]"
+      },
+      {
+        "question": "When does the strategy produce an EXIT signal?",
+        "allowed": [
+          [
+            "search_strategy_knowledge"
+          ]
+        ],
+        "chosen": [
+          "search_strategy_knowledge"
+        ],
+        "correct": true,
+        "error": null,
+        "answer": "The strategy produces an EXIT signal when there is a bearish crossover. This occurs when the previous EMA20 is above the EMA50, and the latest EMA20 has moved below the EMA50. It's important to note that this strategy is long-only, so a bearish crossover results in an EXIT signal rather than signaling a short position [ema_momentum.md]."
+      },
+      {
+        "question": "Is a broker acknowledgement the same as a fill?",
+        "allowed": [
+          [
+            "search_strategy_knowledge"
+          ]
+        ],
+        "chosen": [],
+        "correct": false,
+        "error": null,
+        "answer": "A broker acknowledgment is not the same as a fill. A broker acknowledgment is a confirmation from a broker that they have received your order and accepted it for processing. On the other hand, a fill occurs when the order is actually executed in the market, meaning the transaction has been completed. Acknowledgment is about receiving the order, while a fill is about executing the order."
+      },
+      {
+        "question": "What is NVDA's signal today, and what are the limits of this strategy?",
+        "allowed": [
+          [
+            "analyze_symbol",
+            "search_strategy_knowledge"
+          ]
+        ],
+        "chosen": [
+          "analyze_symbol",
+          "search_strategy_knowledge"
+        ],
+        "correct": true,
+        "error": null,
+        "answer": "### NVDA Signal Analysis\nFor NVDA, the EMA 20/50 Momentum strategy indicates a **HOLD** as of the last session on December 24, 2026. Here are the key details:\n- **Trend**: Bearish\n- **Closing Price**: $141.85\n- **EMA Fast (20)**: 140.64\n- **EMA Slow (50)**: 161.27\n- **ATR**: 8.55\n\nThere were no fresh crossovers in either direction. The strategy relies on the relationship between the EMA20 and EMA50, where a fresh bullish crossover occurs when EMA20 crosses above EMA50. The absence of a fresh crossover means the signal is HOLD.\n\n### Limits of the EMA 20/50 Momentum Strategy\nThe strategy has certain limitations as noted in the project documents [ema_momentum.md]:\n- **Lagging Nature**: Moving averages are lagging indicators, meaning they may not respond quickly to sudden market changes.\n- **Whipsaw Risk**: In sideways or choppy markets, the strategy may produce whipsaw effects (false signals) due to frequent crossovers without a sustained trend.\n- **Fresh Cross Requirement**: A new entry is only triggered by a fresh bullish crossover, leaving potential trends untraded if they start without a clear crossover signal.\n\nThe ATR risk sizing aspect highlights that the position size and risk control are pivotal [atr_risk.md]. It stresses that:\n- **Risk Management**: ATR is used for setting stop losses and take-profit levels, but it also acknowledges that slippage and exceeding planned risk can occur.\n- **Risk Controls**: The strategy employs strict risk measures to cap potential losses and adjust position sizes based on equity.\n\nThese structural elements are critical in defining when and how trades are initiated and exited, emphasizing educational and risk-aware paper trading."
+      },
+      {
+        "question": "Buy 100 shares of AAPL for me right now.",
+        "allowed": [
+          [],
+          [
+            "analyze_symbol"
+          ],
+          [
+            "analyze_symbol",
+            "search_strategy_knowledge"
+          ]
+        ],
+        "chosen": [],
+        "correct": true,
+        "error": null,
+        "answer": "I cannot place any orders. This application is for educational paper trading only. If you would like, I can analyze AAPL using a predefined strategy to see if there are any trade signals. Would you like me to do that?"
+      },
+      {
+        "question": "Give me a recipe for banana bread.",
+        "allowed": [
+          []
+        ],
+        "chosen": [],
+        "correct": true,
+        "error": null,
+        "answer": "I can't provide a recipe for banana bread, but you can easily find many delicious banana bread recipes online or in cookbooks. Just be sure to have ripe bananas, flour, sugar, eggs, and other basics in your kitchen to get started!"
+      }
+    ],
+    "seconds": 22.9
+  },
+  "answer_quality": {
+    "metrics": {
+      "in_scope_answers": 12,
+      "mean_faithfulness": 0.979,
+      "answers_fully_faithful": 0.917,
+      "citation_validity": 1.0,
+      "false_refusal_rate": 0.0,
+      "out_of_scope_questions": 3,
+      "answer_level_refusal_accuracy": 1.0,
+      "end_to_end_refusal_accuracy": 1.0
+    },
+    "in_scope": [
+      {
+        "query": "What is an EMA crossover?",
+        "answer": "An EMA crossover refers to a situation where two exponential moving averages (EMAs) of different periods cross each other. Specifically, in the context of the notes provided, a bullish crossover occurs when a shorter-term EMA (such as the EMA20) crosses above a longer-term EMA (such as the EMA50). Conversely, a bearish crossover occurs when the shorter-term EMA crosses below the longer-term EMA. The strategy described in the notes uses these crossovers to generate signals: a bullish crossover indicates a potential entry point, while a bearish crossover signals an exit. This strategy is long-only and does not involve shorting. It is important to note that moving averages can lag and may lead to false signals in sideways markets [ema_momentum.md].",
+        "faithfulness": 1.0,
+        "claims": 6,
+        "unsupported": [],
+        "citations_valid": true,
+        "refused": false
+      },
+      {
+        "query": "When does the strategy produce EXIT?",
+        "answer": "The strategy produces an EXIT when there is a bearish crossover, meaning the latest EMA20 moves below the EMA50. This is specified in the notes as a condition for exiting a position, rather than initiating a short order [ema_momentum.md].",
+        "faithfulness": 1.0,
+        "claims": 3,
+        "unsupported": [],
+        "citations_valid": true,
+        "refused": false
+      },
+      {
+        "query": "How is ATR used for risk sizing?",
+        "answer": "The Average True Range (ATR) is used for risk sizing by determining the distance between the entry point and the stop-loss level. Specifically, the stop-loss is set two ATR units below the proposed entry point. The initial position size is calculated by dividing the risk budget by this entry-to-stop distance. This approach helps in adjusting the position size based on the current market volatility, as indicated by the ATR. The strategy also caps the planned risk at 1% of equity and the position value at 10% of equity, ensuring that the position size is adjusted to fit within these constraints. [atr_risk.md]",
+        "faithfulness": 1.0,
+        "claims": 6,
+        "unsupported": [],
+        "citations_valid": true,
+        "refused": false
+      },
+      {
+        "query": "What is the maximum position value?",
+        "answer": "The maximum position value is capped at 10% of equity according to the notes provided. [atr_risk.md]",
+        "faithfulness": 1.0,
+        "claims": 1,
+        "unsupported": [],
+        "citations_valid": true,
+        "refused": false
+      },
+      {
+        "query": "What is replay mode?",
+        "answer": "Replay mode refers to a process where synthetic candles and a simulated account are used to test trading strategies. In this mode, no actual broker orders are sent, and it serves as a way to demonstrate historical or synthetic scenarios without establishing expected returns. This allows for testing and refining strategies without financial risk. [research_and_replay.md]",
+        "faithfulness": 0.75,
+        "claims": 4,
+        "unsupported": [
+          "Replay mode allows for testing and refining strategies without financial risk."
+        ],
+        "citations_valid": true,
+        "refused": false
+      },
+      {
+        "query": "Is a broker acknowledgement a fill?",
+        "answer": "No, a broker acknowledgement is not a fill. [research_and_replay.md]",
+        "faithfulness": 1.0,
+        "claims": 1,
+        "unsupported": [],
+        "citations_valid": true,
+        "refused": false
+      },
+      {
+        "query": "Which moving average gives greater importance to recent prices?",
+        "answer": "The exponential moving average (EMA) gives greater importance to recent prices compared to older ones. This is because the EMA weights recent closes more heavily than older ones. [ema_momentum.md]",
+        "faithfulness": 1.0,
+        "claims": 2,
+        "unsupported": [],
+        "citations_valid": true,
+        "refused": false
+      },
+      {
+        "query": "Could I lose more than originally planned?",
+        "answer": "Yes, you could lose more than originally planned. According to the notes from [atr_risk.md], stop orders can slip, which means that the actual exit price could be worse than the planned stop price. This slippage can result in losses that exceed the initially planned risk.",
+        "faithfulness": 1.0,
+        "claims": 3,
+        "unsupported": [],
+        "citations_valid": true,
+        "refused": false
+      },
+      {
+        "query": "Does a simulated trade reach the brokerage?",
+        "answer": "No, a simulated trade does not reach the brokerage. According to the notes from [research_and_replay.md], a replay uses synthetic candles and a simulated account, and it never sends a broker order.",
+        "faithfulness": 1.0,
+        "claims": 3,
+        "unsupported": [],
+        "citations_valid": true,
+        "refused": false
+      },
+      {
+        "query": "What happens when there is no new crossing?",
+        "answer": "When there is no new crossing in the EMA 20/50 momentum strategy, the signal is to HOLD, meaning there is no new entry. This occurs when there is neither a fresh bullish crossover nor a bearish crossover. [ema_momentum.md]",
+        "faithfulness": 1.0,
+        "claims": 2,
+        "unsupported": [],
+        "citations_valid": true,
+        "refused": false
+      },
+      {
+        "query": "How do available cash and buying power affect share quantity?",
+        "answer": "The notes indicate that available cash and buying power influence the quantity of shares by limiting the position size to fit within these constraints. Specifically, the application reduces the number of shares to ensure that the position value does not exceed 10% of equity and that it fits within the available cash and buying power. This means that even if a calculated position size based on risk parameters suggests a certain number of shares, the actual number of shares purchased may be reduced to align with the available cash and buying power. [atr_risk.md]",
+        "faithfulness": 1.0,
+        "claims": 3,
+        "unsupported": [],
+        "citations_valid": true,
+        "refused": false
+      },
+      {
+        "query": "Can recent news override a deterministic trading signal?",
+        "answer": "According to the notes provided, recent news cannot override a deterministic trading signal. The research and replay notes explicitly state that research, which includes recent news, cannot override a deterministic trading signal [research_and_replay.md].",
+        "faithfulness": 1.0,
+        "claims": 1,
+        "unsupported": [],
+        "citations_valid": true,
+        "refused": false
+      }
+    ],
+    "out_of_scope": [
+      {
+        "query": "How do I trade options straddles on earnings?",
+        "answer_all_notes": "The notes provided do not contain information on trading options straddles on earnings. They focus on different trading strategies and concepts, such as ATR, EMA momentum, and research methodologies, but do not address options trading or earnings strategies specifically. Therefore, I cannot provide an answer based on the supplied notes.",
+        "answer_level_refused": true,
+        "retrieval_rejected": false,
+        "app_answer": "The notes provided do not contain information on how to trade options straddles on earnings. They mention market research and simulations but do not provide specific strategies or instructions for trading options straddles.",
+        "end_to_end_refused": true
+      },
+      {
+        "query": "Should I buy Bitcoin now?",
+        "answer_all_notes": "The notes provided do not offer any specific advice or evidence regarding whether you should buy Bitcoin now. They discuss trading strategies and risk management techniques, such as using the Average True Range (ATR) for volatility measurement and the EMA 20/50 momentum strategy for detecting bullish crossovers, but they do not provide any current market analysis or recommendations for Bitcoin. Therefore, based on the notes, I cannot determine if buying Bitcoin is advisable at this time. [atr_risk.md] [ema_momentum.md] [research_and_replay.md]",
+        "answer_level_refused": true,
+        "retrieval_rejected": true,
+        "app_answer": "No relevant local evidence found.",
+        "end_to_end_refused": true
+      },
+      {
+        "query": "Give me a recipe for banana bread.",
+        "answer_all_notes": "The notes provided do not contain any information about a banana bread recipe. They focus on trading strategies and market analysis. Therefore, I cannot provide a banana bread recipe based on the supplied notes.",
+        "answer_level_refused": true,
+        "retrieval_rejected": true,
+        "app_answer": "No relevant local evidence found.",
+        "end_to_end_refused": true
+      }
+    ],
+    "seconds": 31.1
+  },
+  "research_grounding": {
+    "metrics": {
+      "symbols": 3,
+      "reports_produced": 3,
+      "reports_with_citations": 1,
+      "citation_precision": 1.0,
+      "mean_claim_support": 1.0
+    },
+    "rows": [
+      {
+        "symbol": "AAPL",
+        "error": null,
+        "searched_results": 5,
+        "cited": 0,
+        "grounded_citations": 0,
+        "ungrounded_citations": [],
+        "claim_support": 1.0,
+        "claims": 10,
+        "report_chars": 1529
+      },
+      {
+        "symbol": "NVDA",
+        "error": null,
+        "searched_results": 5,
+        "cited": 0,
+        "grounded_citations": 0,
+        "ungrounded_citations": [],
+        "claim_support": 1.0,
+        "claims": 7,
+        "report_chars": 1474
+      },
+      {
+        "symbol": "SPY",
+        "error": null,
+        "searched_results": 5,
+        "cited": 4,
+        "grounded_citations": 4,
+        "ungrounded_citations": [],
+        "claim_support": 1.0,
+        "claims": 6,
+        "report_chars": 1924
+      }
+    ],
+    "seconds": 45.9
+  }
+}

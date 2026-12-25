@@ -1,18 +1,27 @@
-"""Offline, reproducible demonstration using the existing deterministic strategy."""
-from uuid import uuid4
+"""Offline, reproducible demonstration using the existing deterministic strategy.
+
+Replay runs through the same LangGraph workflow as live trading (risk gate, human approval,
+execution), but its strategy step uses synthetic candles and its execution step only
+simulates. It never reaches the broker.
+"""
+import json
 
 from algoninja.execution.approval import check_approval
-from algoninja.execution.trade_validator import normalize_proposal, validate_trade
+from algoninja.execution.trade_validator import validate_trade
 from algoninja.storage import trade_journal as journal
 
 DEMO_ACCOUNT = {"paper": True, "status":"ACTIVE","trading_blocked":False,
                 "account_blocked":False,"equity":100000.0,"last_equity":100000.0,
                 "cash":100000.0,"buying_power":100000.0}
+REPLAY_SESSION = "synthetic-session"
+REPLAY_RESEARCH = "SIMULATED research placeholder. Live market research was not called."
 
-def replay_scan():
+
+def synthetic_strategy_result():
+    """Evaluate the real EMA strategy on synthetic candles that contain one fresh crossover."""
     import pandas as pd
 
-    from algoninja.strategies.ema_momentum import build_trade_proposal, evaluate_strategy
+    from algoninja.strategies.ema_momentum import evaluate_strategy
     closes = [110-i*.08 for i in range(180)] + [95.6+i*.5 for i in range(1,100)]
     bars = pd.DataFrame({"open":closes,"close":closes,
                          "high":[c+1 for c in closes],"low":[c-1 for c in closes],
@@ -23,18 +32,21 @@ def replay_scan():
             break
     else:
         raise RuntimeError("Synthetic crossover fixture failed")
-    result.update(symbol="AAPL", last_session="synthetic-session", timeframe="1Day", bar_count=end)
-    proposal = build_trade_proposal("AAPL", result, DEMO_ACCOUNT["equity"])
-    if proposal is None:
-        raise RuntimeError("Synthetic strategy produced no proposal")
-    proposal = normalize_proposal(proposal, DEMO_ACCOUNT)
-    proposal.update(mode="replay", last_session="synthetic-session", replay_id=uuid4().hex)
-    return {"status":"proposals_ready","strategy_results":[result],"candidates":["AAPL"],
-            "trade_proposals":[proposal], "research_reports":{"AAPL":
-                "SIMULATED research placeholder. Live market research was not called."}, "errors":[]}
+    result.update(symbol="AAPL", last_session=REPLAY_SESSION, timeframe="1Day", bar_count=end)
+    # Plain Python types only (pandas returns numpy numbers), so the checkpointer can save it.
+    return json.loads(json.dumps(result, default=lambda value: value.item()))
 
-def simulate_trade(proposal, approval, path=journal.DEFAULT_PATH):
-    if proposal.get("mode") != "replay" or not check_approval(proposal,approval):
+
+def replay_strategy_node(state):
+    """Workflow node used in replay instead of the strategy agent. No API or LLM calls."""
+    result = synthetic_strategy_result()
+    return {"strategy_results": [result], "candidates": [result["symbol"]],
+            "research_reports": {result["symbol"]: REPLAY_RESEARCH},
+            "status": "scan_complete"}
+
+
+def simulate_trade(proposal, approval, path=None):
+    if proposal.get("mode") != "replay" or not check_approval(proposal, approval, path):
         raise ValueError("Replay approval required")
     checked = validate_trade(proposal, DEMO_ACCOUNT, [], [])
     if not checked["valid"]:
@@ -43,6 +55,7 @@ def simulate_trade(proposal, approval, path=journal.DEFAULT_PATH):
     if not journal.claim(cid,"replay",proposal,path):
         return {"status":"already_recorded", "client_order_id":cid}
     details = {"status":"simulated_accepted","client_order_id":cid,
+               "approval_id":approval["approval_id"],
                "message":"Simulation only. No broker request or fill."}
     journal.update(cid,"simulated_accepted",details,path)
     return details

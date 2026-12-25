@@ -6,6 +6,12 @@ from langchain_mcp_adapters.client import MultiServerMCPClient
 from langchain_openai import ChatOpenAI
 
 from algoninja.config import settings
+from algoninja.failures import (
+    MODEL_RETRIES,
+    MODEL_TIMEOUT_SECONDS,
+    check_credentials,
+    tool_error_middleware,
+)
 from algoninja.rag.knowledge import retrieve
 
 SYSTEM_PROMPT = """
@@ -61,6 +67,10 @@ def search_strategy_knowledge(query: str) -> tuple[str, list[dict]]:
 
 async def build_agent():
 
+    # 0. Fail early, with a clear message, if a key is missing. The MCP server needs
+    #    the Alpaca keys and the agent needs OpenAI.
+    check_credentials("OpenAI", "Alpaca")
+
     # 1. Initialize MultiServerMCPClient.
     #    Point it to our market_analytics server.
     client = MultiServerMCPClient({
@@ -82,16 +92,24 @@ async def build_agent():
 
 
     # 3. Initialize ChatOpenAI with settings.openai_model.
-    llm = ChatOpenAI(model=settings.openai_model)
+    #    The timeout and retries stop an unresponsive model from hanging the app.
+    llm = ChatOpenAI(
+        model=settings.openai_model,
+        timeout=MODEL_TIMEOUT_SECONDS,
+        max_retries=MODEL_RETRIES,
+    )
 
     # 4. Create the agent using:
     #    model
     #    tools
     #    system_prompt
+    #    middleware: if a tool fails (bad symbol, stale data, API down), the agent receives
+    #    the error as a result and reports it, instead of the whole run crashing.
     agent = create_agent(
         model=llm,
         tools=tools,
         system_prompt=SYSTEM_PROMPT,
+        middleware=[tool_error_middleware()],
     )
 
     # 5. Return the agent.

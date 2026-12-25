@@ -11,10 +11,12 @@ import os
 from langchain_core.messages import AIMessage, ToolMessage
 
 from algoninja.agents.trading_strategy import build_agent
+from algoninja.failures import AGENT_TIMEOUT_SECONDS, BUILD_TIMEOUT_SECONDS, with_deadline
 
 KNOWLEDGE_TOOL = "search_strategy_knowledge"
 MAX_HISTORY_MESSAGES = 10  # keep the prompt small
 RECURSION_LIMIT = 15  # bounds the agent's tool loop
+NO_ANSWER = "The agent finished without writing an answer. Try rephrasing your question."
 
 
 def message_text(content) -> str:
@@ -104,13 +106,24 @@ async def ask_assistant(question: str, history: list[dict] | None = None, agent=
     messages.append({"role": "user", "content": question})
 
     # 2. Run the real agent. The run_name and tag make the LangSmith trace easy to find.
+    #    Both steps have a time limit, so an unresponsive service cannot freeze the app.
+    #    build_agent() also raises MissingCredentials if a key is not configured.
     if agent is None:
-        agent = await build_agent()
-    result = await agent.ainvoke(
-        {"messages": messages},
-        config={"recursion_limit": RECURSION_LIMIT, "run_name": "ai_assistant",
-                "tags": ["streamlit-assistant"]},
+        agent = await with_deadline(
+            build_agent(), BUILD_TIMEOUT_SECONDS, "Starting the market-data tools"
+        )
+    result = await with_deadline(
+        agent.ainvoke(
+            {"messages": messages},
+            config={"recursion_limit": RECURSION_LIMIT, "run_name": "ai_assistant",
+                    "tags": ["streamlit-assistant"]},
+        ),
+        AGENT_TIMEOUT_SECONDS,
+        "The assistant",
     )
 
     # 3. The result repeats our input first. Summarize only what the agent added.
-    return summarize_run(result["messages"][len(messages):])
+    report = summarize_run(result["messages"][len(messages):])
+    if not report["answer"].strip():
+        report["answer"] = NO_ANSWER
+    return report

@@ -11,6 +11,7 @@ from alpaca.trading.client import TradingClient
 from mcp.server.fastmcp import FastMCP
 
 from algoninja.config import WATCHLIST, settings
+from algoninja.failures import with_request_timeout
 from algoninja.strategies.ema_momentum import evaluate_strategy
 from algoninja.tools import market_data
 
@@ -19,11 +20,11 @@ mcp = FastMCP("Market Analytics")
 
 def load_bars(symbol: str) -> pd.DataFrame:
     """Fetch validated, completed daily bars for one symbol from Alpaca."""
-    trading_client = TradingClient(
+    trading_client = with_request_timeout(TradingClient(
         settings.alpaca_api_key.get_secret_value(),
         settings.alpaca_secret_key.get_secret_value(),
         paper=True,
-    )
+    ))
     last_session = market_data.find_last_completed_session(trading_client, datetime.now(UTC))
     return market_data.fetch_daily_bars(
         market_data.make_data_client(settings), symbol, last_session

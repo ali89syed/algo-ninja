@@ -6,16 +6,33 @@ from pathlib import Path
 import streamlit as st
 
 from algoninja.agents.assistant import KNOWLEDGE_TOOL, ask_assistant, tracing_status
-from algoninja.execution.approval import approve, check_approval, fingerprint
-from algoninja.execution.gateway import _paper_client, reconcile, snapshot, submit_paper_trade
-from algoninja.execution.trade_validator import WATCHLIST, normalize_proposal, validate_trade
+from algoninja.agents.performance_analyst import review_performance
+from algoninja.execution.gateway import _paper_client, reconcile, snapshot
+from algoninja.execution.trade_validator import WATCHLIST
+from algoninja.failures import explain_failure, service_status
 from algoninja.rag.knowledge import answer_question
 from algoninja.storage import trade_journal as journal
-from algoninja.workflows.demo_mvp import DEMO_ACCOUNT, replay_scan, simulate_trade
+from algoninja.workflows import runner
+from algoninja.workflows.demo_mvp import DEMO_ACCOUNT
+
+# The UI never approves or submits by itself. The risk gate, the human approval and the
+# execution are steps of the LangGraph workflow; buttons here only answer its interrupts.
 
 LOGO = Path(__file__).parent / "assets" / "algoninja_logo.png"
 st.set_page_config(page_title="AlgoNinja.ai", page_icon=str(LOGO), layout="wide")
 st.sidebar.image(str(LOGO), alt="The Algo Ninjas logo: a ninja holding a green and red candlestick")
+
+
+def show_failure(action, error, hint=""):
+    """Show a plain-language error. The raw message is never shown, only the type."""
+    st.error(f"{action}: {explain_failure(error)} {hint}".strip())
+    st.caption(f"Technical detail: {type(error).__name__}")
+
+
+with st.sidebar.expander("Service status"):
+    for name, ready in service_status().items():
+        st.write(f"{'🟢' if ready else '🔴'} {name}: {'configured' if ready else 'not configured'}")
+    st.caption("Demo replay needs none of these.")
 st.title("AlgoNinja.ai")
 st.caption("Research-grounded agentic trading desk • Educational paper trading only")
 mode = st.sidebar.radio("Mode", ["replay","live"], format_func=lambda x:
@@ -35,7 +52,7 @@ else:
         except Exception as exc:
             for key in ("account","positions","orders","approval"):
                 st.session_state.pop(key,None)
-            st.error(f"Broker read failed: {type(exc).__name__}")
+            show_failure("Could not read the paper account", exc, "Demo replay still works offline.")
 account=st.session_state.get("account")
 if account:
     for col,k,label in zip(st.columns(3),("equity","cash","buying_power"),
@@ -71,85 +88,108 @@ def show_assistant_steps(steps):
                 st.caption(f"Keyword match score: {source['score']}")
                 st.text(source["text"])
 
-async def run_workflow(symbols, mode, equity=None):
+async def run_workflow(symbols, mode):
+    """Research mode only: it never pauses, so it needs no checkpointer."""
     from algoninja.workflows.state import create_initial_state
     from algoninja.workflows.trading_workflow import build_trading_workflow
-    state=create_initial_state(symbols)
-    state.update(mode=mode, account_equity=equity)
-    return await build_trading_workflow().ainvoke(state)
+    return await build_trading_workflow().ainvoke(create_initial_state(symbols, mode=mode))
+
+def answer_workflow(decision):
+    """Resume the paused scan with the person's decision, then redraw."""
+    try:
+        st.session_state["scan"]=asyncio.run(
+            runner.resume(st.session_state["scan"]["thread_id"], decision))
+    except ValueError as exc:
+        st.session_state["scan_notice"]=str(exc)  # our own refusal, safe to show
+    except Exception as exc:
+        st.session_state["scan_notice"]=(f"{explain_failure(exc)} (error type: "
+                                         f"{type(exc).__name__}). Check the journal before retrying.")
+    st.rerun()
+
+FINAL_MESSAGES = {
+    "rejected": ("info", "Rejected. No order was sent."),
+    "cancelled": ("info", "Submission cancelled. No order was sent."),
+    "approval_expired": ("error", "The approval expired before submission. Scan again."),
+    "execution_refused": ("error", "The gateway refused the order. See the reason above."),
+    "execution_failed": ("error", "Execution failed. Check the journal and the broker."),
+    "risk_rejected": ("info", "No proposal passed the deterministic risk gate. No order proposed."),
+}
 
 with scan_tab:
     symbols=st.multiselect("Watchlist", WATCHLIST, default=["AAPL","MSFT","NVDA","SPY","QQQ"],
                            disabled=mode=="replay")
     if st.button("Run synthetic replay" if mode=="replay" else "Scan market",
                  disabled=mode=="live" and (not account or not symbols), type="primary"):
-        for key in ("scan","approval","receipt"):
+        for key in ("scan","scan_notice"):
             st.session_state.pop(key,None)
         try:
             with st.spinner("Analyzing completed bars and researching candidates…"):
                 if mode=="replay":
-                    result=replay_scan()
+                    a,p,o=DEMO_ACCOUNT,[],[]
                 else:
-                    a,p,o=snapshot(_paper_client())
+                    a,p,o=snapshot(_paper_client())  # fresh account for the risk gate
                     st.session_state.update(account=a,positions=p,orders=o)
-                    result=asyncio.run(run_workflow(symbols,"scan",a["equity"]))
-                    lookup={r["symbol"]:r for r in result["strategy_results"]}
-                    normalized=[]
-                    for raw in result["trade_proposals"]:
-                        try:
-                            source=lookup[raw["symbol"]]
-                            if source.get("signal")!="BUY" or not source.get("last_session"):
-                                raise ValueError("Missing BUY evidence or session")
-                            proposal=normalize_proposal(raw,a)
-                            proposal.update(mode="live",last_session=str(source["last_session"]))
-                            normalized.append(proposal)
-                        except (ValueError,KeyError,TypeError):
-                            result["errors"].append("Invalid trade proposal; rescan required")
-                    result["trade_proposals"]=normalized
-                st.session_state["scan"]=result
+                st.session_state["scan"]=asyncio.run(
+                    runner.start_scan(["AAPL"] if mode=="replay" else symbols, mode, a, p, o))
         except Exception as exc:
-            st.error(f"Scan failed: {type(exc).__name__}")
-    result=st.session_state.get("scan")
-    if result:
-        st.subheader("Strategy results")
-        st.dataframe(result["strategy_results"], use_container_width=True)
+            show_failure("Scan failed", exc, "Demo replay still works offline.")
+    if notice:=st.session_state.pop("scan_notice",None):
+        st.error(notice)
+    run=st.session_state.get("scan")
+    if run:
+        result, pending = run["values"], run["pending"]
+        status=result.get("status")
+        st.caption(f"Workflow run {run['thread_id'][:8]} · status: {status} · "
+                   "checkpointed, so it survives a page reload")
+        if status=="scan_failed":
+            st.error("The scan could not run, so this is NOT a 'no signal' result. "
+                     "Nothing was analyzed and no order was proposed.")
+        elif status=="scan_incomplete":
+            st.warning("Some symbols could not be analyzed. Results below are partial.")
+        if result.get("strategy_results"):
+            st.subheader("Strategy results")
+            st.dataframe(result["strategy_results"], width="stretch")
         for error in result.get("errors",[]):
             st.warning(str(error))
         for symbol, report in result.get("research_reports",{}).items():
             with st.expander(f"{symbol} research"):
                 st.markdown(report)
-        proposals=result.get("trade_proposals",[])
-        if not proposals:
+        for item in result.get("rejected_proposals",[]):
+            with st.expander(f"Risk gate refused {item['proposal'].get('symbol')}",
+                             icon=":material/block:"):
+                st.write("; ".join(item["errors"]))
+                st.json(item["proposal"])
+        label="Synthetic" if mode=="replay" else "Paper"
+        if pending and pending["step"]=="approve":
+            st.subheader("Human approval required")
+            st.caption("These proposals passed the deterministic risk gate. Approving binds "
+                       "the approval to the exact proposal for five minutes.")
+            for item in pending["proposals"]:
+                proposal, pid = item["proposal"], item["proposal_hash"]
+                st.markdown(f"**{proposal['symbol']} · {label} proposal**")
+                st.json(proposal)
+                if st.button("Approve exact proposal", key="approve-"+pid):
+                    answer_workflow({"action":"approve","proposal_hash":pid})
+            if st.button("Reject", key="reject-"+run["thread_id"]):
+                answer_workflow({"action":"reject"})
+        elif pending and pending["step"]=="submit":
+            st.success("Approved for five minutes. Submit is a separate action.")
+            st.json(result["selected_proposal"])
+            if st.button("Simulate order" if mode=="replay" else "Submit Alpaca PAPER order",
+                         key="submit-"+pending["proposal_hash"], type="primary"):
+                with st.spinner("The gateway is rechecking and submitting…"):
+                    answer_workflow({"action":"submit"})
+            if st.button("Cancel", key="cancel-"+pending["proposal_hash"]):
+                answer_workflow({"action":"cancel"})
+        elif status in FINAL_MESSAGES:
+            kind, text = FINAL_MESSAGES[status]
+            getattr(st, kind)(text)
+        elif not result.get("receipt") and status!="scan_failed":
             st.info("No fresh qualified BUY setup. No order proposed.")
-        for proposal in proposals:
-            st.subheader(f"{proposal['symbol']} · {'Synthetic' if mode=='replay' else 'Paper'} proposal")
-            pid=fingerprint(proposal)
-            st.json(proposal)
-            # Use latest stored account; gateway rechecks actual broker after approval.
-            validation=validate_trade(proposal,st.session_state["account"],
-                st.session_state["positions"],st.session_state["orders"])
-            st.json(validation)
-            if st.button("Approve exact proposal", key="approve-"+pid,disabled=not validation["valid"]):
-                st.session_state["approval"]=approve(proposal)
-            approved=check_approval(proposal,st.session_state.get("approval") or {})
-            if approved:
-                st.success("Approved for five minutes. Submit is a separate action.")
-                if st.button("Simulate order" if mode=="replay" else "Submit Alpaca PAPER order",
-                             key="submit-"+pid, type="primary",disabled=not validation["valid"]):
-                    approval=st.session_state.pop("approval")
-                    try:
-                        receipt=(simulate_trade(proposal,approval) if mode=="replay"
-                                 else submit_paper_trade(proposal,approval))
-                        st.session_state["receipt"]=receipt
-                    except ValueError as exc:
-                        st.error(str(exc))
-                    except Exception as exc:
-                        st.error(f"Execution failed: {type(exc).__name__}. Check journal / broker before retry.")
-            if st.button("Reject / clear approval",key="reject-"+pid):
-                st.session_state.pop("approval",None)
-                st.rerun()
-        if st.session_state.get("receipt"):
-            st.json(st.session_state["receipt"])
+        if result.get("receipt"):
+            st.json(result["receipt"])
+            if result["receipt"].get("journal_warning"):
+                st.warning(result["receipt"]["journal_warning"])
             st.caption("Submission status is not proof of fill.")
 with research_tab:
     # Real LLM agents and live news search. Read-only, so it works in both modes.
@@ -162,7 +202,7 @@ with research_tab:
             with st.spinner("Deep Research agent gathering evidence…"):
                 st.session_state["report"]=asyncio.run(run_workflow([symbol],"research"))
         except Exception as exc:
-            st.error(f"Research failed: {type(exc).__name__}")
+            show_failure("Research failed", exc)
     for sym,report in st.session_state.get("report",{}).get("research_reports",{}).items():
         st.subheader(sym)
         st.markdown(report)
@@ -209,7 +249,8 @@ with assistant_tab:
                 chat.append({"id":uuid.uuid4().hex,"role":"assistant",
                              "content":report["answer"],"steps":report["steps"]})
             except Exception as exc:
-                message=f"The assistant request failed ({type(exc).__name__}). Nothing was changed."
+                message=(f"The assistant request failed: {explain_failure(exc)} "
+                         f"(error type: {type(exc).__name__})")
                 st.error(message)
                 chat.append({"id":uuid.uuid4().hex,"role":"assistant","content":message,
                              "error":True})
@@ -221,7 +262,7 @@ with knowledge_tab:
         try:
             st.session_state["qa"]=answer_question(question,generate=mode=="live")
         except Exception as exc:
-            st.error(f"Knowledge request failed: {type(exc).__name__}")
+            show_failure("Knowledge request failed", exc)
     if qa:=st.session_state.get("qa"):
         st.write(qa["answer"])
         for doc in qa["sources"]:
@@ -230,11 +271,27 @@ with knowledge_tab:
 with history_tab:
     rows=journal.records()
     shown=[r for r in rows if r["mode"]==mode]
-    st.dataframe(shown,use_container_width=True)
+    st.dataframe(shown,width="stretch")
+    st.subheader("Performance review")
+    st.caption("Deterministic Performance Analyst over the journal. Realized P&L counts only "
+               "reconciled, closed live trades.")
+    review=review_performance(shown)
+    cols=st.columns(3)
+    cols[0].metric("Journal records", review["total_records"])
+    planned=review["planned"].get(mode)
+    cols[1].metric("Planned risk", f"${planned['total_planned_risk']:,.2f}" if planned else "–")
+    realized=review["realized"]
+    cols[2].metric("Realized P&L", f"${realized['total_pnl']:,.2f}" if realized else "Unavailable")
+    if realized:
+        st.json(realized)
+    if review["needs_reconciliation"]:
+        st.warning(f"{len(review['needs_reconciliation'])} live order(s) need reconciliation.")
+    for note in review["notes"]:
+        st.caption(note)
     if mode=="live" and shown:
         cid=st.selectbox("Order to reconcile",[r["client_id"] for r in shown])
         if st.button("Check broker status"):
             try:
                 st.json(reconcile(cid))
             except Exception as exc:
-                st.error(f"Reconciliation failed: {type(exc).__name__}")
+                show_failure("Reconciliation failed", exc, "Check Alpaca manually; do not resubmit.")

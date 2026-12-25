@@ -6,7 +6,8 @@ from langchain.tools import tool
 from langchain_openai import ChatOpenAI
 
 from algoninja.config import settings
-from algoninja.tools.web_search import search_market_news
+from algoninja.failures import MODEL_RETRIES, MODEL_TIMEOUT_SECONDS, check_credentials
+from algoninja.tools.web_search import SearchFailed, search_market_news
 
 RESEARCHER_PROMPT = """
 You are AlgoNinja's Market Research Specialist.
@@ -57,12 +58,32 @@ not override deterministic trading signals.
 Never submit orders or fabricate evidence.
 """
 
+def search_news_safely(query: str, max_results: int = 5) -> list[dict] | dict:
+    """Search recent market news. Returns a list of results with source URLs and dates.
+
+    If the search service is unavailable it returns an error message instead, so you can
+    report the limitation honestly. Never invent news to fill a gap.
+    """
+    # A failed search must not crash the whole research run. The agent gets the (secret-
+    # safe) reason and is told to say so in the report.
+    try:
+        return search_market_news(query, max_results)
+    except (SearchFailed, ValueError) as error:
+        return {
+            "error": str(error),
+            "instruction": "The search failed. State this under research limitations; "
+                           "do not invent news.",
+        }
+
+
 def build_research_subagent() -> dict:
     """Configure the specialist responsible for gathering news."""
 
     # 1. Convert search_market_news into a LangChain tool.
     #    Use tool(search_market_news).
-    news_search_tool = tool(search_market_news)
+    #    The agent sees the name "search_market_news"; the safe wrapper turns search
+    #    failures into a result the agent can report.
+    news_search_tool = tool("search_market_news")(search_news_safely)
 
     # 2. Create a dictionary containing:
     #    name: "market-researcher"
@@ -88,7 +109,12 @@ def build_market_research_agent():
     # 1. Initialize ChatOpenAI.
     #    Use settings.research_model, falling back to
     #    settings.openai_model if it is empty.
-    llm = ChatOpenAI(model=settings.research_model or settings.openai_model)
+    check_credentials("OpenAI", "Tavily")
+    llm = ChatOpenAI(
+        model=settings.research_model or settings.openai_model,
+        timeout=MODEL_TIMEOUT_SECONDS,
+        max_retries=MODEL_RETRIES,
+    )
 
     # 2. Call build_research_subagent().
     research_subagent = build_research_subagent()

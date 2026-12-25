@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from algoninja.execution.approval import approve, check_approval
+from algoninja.execution.approval import approve, check_approval, fingerprint
 from algoninja.execution.gateway import client_order_id, submit_paper_trade
 from algoninja.execution.trade_validator import normalize_proposal, validate_trade
 from algoninja.rag.knowledge import retrieve
@@ -40,15 +40,27 @@ class TestMVP(unittest.TestCase):
         self.assertEqual(p["quantity"],100)
         self.assertTrue(validate_trade(p,DEMO_ACCOUNT,[],[])["valid"])
     def test_approval_tamper_and_expiry(self):
-        a=approve(PROPOSAL)
-        self.assertTrue(check_approval(PROPOSAL,a))
-        self.assertFalse(check_approval(PROPOSAL|{"quantity":26},a))
-        a["approved_at"]=(datetime.now(UTC)-timedelta(minutes=6)).isoformat()
-        self.assertFalse(check_approval(PROPOSAL,a))
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"journal.db"
+            a=approve(PROPOSAL,path)
+            self.assertTrue(check_approval(PROPOSAL,a,path))
+            self.assertFalse(check_approval(PROPOSAL|{"quantity":26},a,path))
+            a["approved_at"]=(datetime.now(UTC)-timedelta(minutes=6)).isoformat()
+            self.assertFalse(check_approval(PROPOSAL,a,path))
+    def test_a_hand_made_approval_is_refused(self):
+        # Only an approval recorded by the workflow's approval step counts.
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"journal.db"
+            forged={"approval_id":"made-up","proposal_hash":fingerprint(PROPOSAL),
+                    "approved_at":datetime.now(UTC).isoformat()}
+            self.assertFalse(check_approval(PROPOSAL,forged,path))
+            with self.assertRaises(ValueError):
+                simulate_trade(PROPOSAL,forged,path)
+            self.assertEqual(journal.records(path),[])
     def test_replay_never_calls_broker_and_dedupes(self):
         with tempfile.TemporaryDirectory() as tmp, patch("algoninja.execution.gateway._paper_client") as client:
             path=Path(tmp)/"journal.db"
-            a=approve(PROPOSAL)
+            a=approve(PROPOSAL,path)
             self.assertEqual(simulate_trade(PROPOSAL,a,path)["status"],"simulated_accepted")
             self.assertEqual(simulate_trade(PROPOSAL,a,path)["status"],"already_recorded")
             self.assertEqual(len(journal.records(path)),1)
@@ -58,7 +70,6 @@ class TestMVP(unittest.TestCase):
     def test_mock_submission_and_no_retry(self):
         from algoninja.execution import gateway
         p=PROPOSAL|{"mode":"live","last_session":"2026-12-18"}
-        a=approve(p)
         order=MagicMock(id="fake-order",filled_qty="0",client_order_id=client_order_id(p))
         order.status.value="accepted"
         with tempfile.TemporaryDirectory() as tmp, \
@@ -67,6 +78,7 @@ class TestMVP(unittest.TestCase):
              patch.object(gateway,"_verify_signal"),patch.object(gateway,"_verify_market"), \
              patch.object(gateway,"build_order_request"):
             path=Path(tmp)/"journal.db"
+            a=approve(p,path)
             client=make.return_value
             client.submit_order.return_value=order
             client.get_order_by_client_id.return_value=order
@@ -76,13 +88,13 @@ class TestMVP(unittest.TestCase):
     def test_uncertain_submission_never_retries(self):
         from algoninja.execution import gateway
         p=PROPOSAL|{"mode":"live","last_session":"2026-12-18"}
-        a=approve(p)
         with tempfile.TemporaryDirectory() as tmp, \
              patch.object(gateway,"_paper_client") as make, \
              patch.object(gateway,"snapshot",return_value=(DEMO_ACCOUNT,[],[])), \
              patch.object(gateway,"_verify_signal"),patch.object(gateway,"_verify_market"), \
              patch.object(gateway,"build_order_request"):
             path=Path(tmp)/"journal.db"
+            a=approve(p,path)
             make.return_value.submit_order.side_effect=TimeoutError
             make.return_value.get_order_by_client_id.side_effect=TimeoutError
             self.assertEqual(submit_paper_trade(p,a,path)["status"],"unknown")

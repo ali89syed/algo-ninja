@@ -9,7 +9,10 @@
 - [ ] 06 Market research agent; acceptance: sourced report over bounded watchlist, failure explicit.
 - [ ] 07 Research RAG; acceptance: permitted URL manifest, index, relevant results with source links, unsupported research excluded from execution.
 - [ ] 08 Trading strategy agent; acceptance: registered strategy and structured proposal, no direct broker access.
-- [ ] 09 LangGraph router/workflow; acceptance: research, scan, review paths; candidate iteration and approval.
+- [x] 09 LangGraph router/workflow; acceptance: research, scan, review paths; candidate iteration and approval.
+  - Done: scan, research and review paths; every proposal goes through the risk gate in one pass; approval and submit are interrupts with a SQLite checkpointer.
 - [ ] 10 SQLite journal and Streamlit; acceptance: end-to-end UI, order status and traceable records.
 - [ ] 11 Evaluations; acceptance: retrieval MRR, precision@k, source faithfulness, labeled opportunity recall, deterministic regression suite.
+  - Done: retrieval (MRR, top-1, hit rate, precision@k, rejection), workflow and tool routing, answer faithfulness and refusal, research grounding, regression suite; results in `evals/results.md`.
+  - Not done: labeled opportunity recall on market fixtures.
 - [ ] 12 Demo and submission; acceptance: six-minute script, replay labeled, genuine paper evidence, recording, secret scan.

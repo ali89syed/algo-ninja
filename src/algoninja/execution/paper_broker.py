@@ -11,6 +11,7 @@ from alpaca.trading.enums import QueryOrderStatus
 from alpaca.trading.requests import GetOrdersRequest
 
 from algoninja.config import settings
+from algoninja.failures import with_request_timeout
 
 
 def make_trading_client() -> TradingClient:
@@ -18,11 +19,11 @@ def make_trading_client() -> TradingClient:
     if not settings.alpaca_paper:
         raise ValueError("Live trading is disabled.")
 
-    return TradingClient(
+    return with_request_timeout(TradingClient(
         settings.alpaca_api_key.get_secret_value(),
         settings.alpaca_secret_key.get_secret_value(),
         paper=True,
-    )
+    ))
 
 
 def get_account_snapshot(client: TradingClient | None = None) -> dict:

@@ -3,10 +3,18 @@ import json
 
 from langchain_core.messages import ToolMessage
 
+from algoninja.agents.assistant import message_text
 from algoninja.agents.market_research import (
     build_market_research_agent,
 )
 from algoninja.agents.trading_strategy import build_agent
+from algoninja.failures import (
+    AGENT_TIMEOUT_SECONDS,
+    BUILD_TIMEOUT_SECONDS,
+    RESEARCH_TIMEOUT_SECONDS,
+    explain_failure,
+    with_deadline,
+)
 from algoninja.strategies.ema_momentum import build_trade_proposal
 from algoninja.workflows.state import TradingState
 
@@ -60,16 +68,27 @@ async def trading_strategy_node(state: TradingState) -> dict:
     # 1. Extract symbols from state.
     symbols = state["symbols"]
 
-    # 2. Build the agent using await build_agent().
-    agent = await build_agent()
-
-    # 3. Construct a prompt asking the agent to analyze
-    #    all requested symbols using EMA 20/50.
-    #    Hint: ", ".join(symbols)
+    # 2-4. Build the agent and ask it to analyze the symbols.
+    #    Any failure here (a missing key, the market-data server not starting, the model
+    #    not answering in time) ends the scan with a clear error. It must not crash the
+    #    workflow, and it must not look like "no signals found".
     prompt = f"Analyze the following symbols using EMA 20/50: {', '.join(symbols)}"
-
-    # 4. Invoke the agent using await agent.ainvoke().
-    result = await agent.ainvoke({"messages": [{"role": "user", "content": prompt}]})
+    try:
+        agent = await with_deadline(
+            build_agent(), BUILD_TIMEOUT_SECONDS, "Starting the market-data tools"
+        )
+        result = await with_deadline(
+            agent.ainvoke({"messages": [{"role": "user", "content": prompt}]}),
+            AGENT_TIMEOUT_SECONDS,
+            "The strategy agent",
+        )
+    except Exception as error:
+        return {
+            "strategy_results": [],
+            "candidates": [],
+            "errors": [*state["errors"], f"Scan could not run: {explain_failure(error)}"],
+            "status": "scan_failed",
+        }
 
     # 5. Extract the actual strategy results using
     #    extract_strategy_results(result["messages"]).
@@ -94,7 +113,7 @@ async def trading_strategy_node(state: TradingState) -> dict:
     #    errors: existing errors + any missing-result errors
     #    status: "scan_complete" or "scan_incomplete"
     errors = state["errors"] + [
-        f"Missing result for symbol: {symbol}"
+        f"Missing result for symbol: {symbol} (its analysis failed or returned no data)"
         for symbol in missing_symbols
     ]
     return {
@@ -124,7 +143,14 @@ async def market_research_node(state: TradingState) -> dict:
     # 3. Build the Market Research Agent.
     #    Remember: build_market_research_agent()
     #    is a synchronous function.
-    agent = build_market_research_agent()
+    try:
+        agent = build_market_research_agent()
+    except Exception as error:
+        return {
+            "research_reports": {},
+            "errors": [*state["errors"], f"Research could not start: {explain_failure(error)}"],
+            "status": "research_failed",
+        }
 
     # 4. Initialize an empty reports dictionary.
     #    Copy the existing errors list.
@@ -132,23 +158,31 @@ async def market_research_node(state: TradingState) -> dict:
     errors = state["errors"][:]
 
     # 5. Loop through the selected symbols.
+    #    Each symbol is isolated: one failure does not lose the other reports.
     for symbol in symbols:
         # a. Construct a research question.
         question = f"What are the recent market catalysts for {symbol}?"
 
         try:
-            # b. Call await agent.ainvoke().
-            result = await agent.ainvoke({"messages": [{"role": "user", "content": question}]})
+            # b. Call await agent.ainvoke(), with a time limit.
+            result = await with_deadline(
+                agent.ainvoke({"messages": [{"role": "user", "content": question}]}),
+                RESEARCH_TIMEOUT_SECONDS,
+                f"Research on {symbol}",
+            )
 
             # c. Extract the final message content.
-            content = result["messages"][-1].content
+            content = message_text(result["messages"][-1].content).strip()
+            if not content:
+                errors.append(f"{symbol}: the research agent returned no report.")
+                continue
 
             # d. Store the report using the symbol as the key.
             research_reports[symbol] = content
 
-        except Exception as e:
-            # Handle failures individually and record errors.
-            errors.append(f"Error researching {symbol}: {e!s}")
+        except Exception as error:
+            # Record a plain explanation. Never the raw exception text: it can echo keys.
+            errors.append(f"{symbol}: research failed. {explain_failure(error)}")
 
     # 6. Return updated fields:
     #    research_reports

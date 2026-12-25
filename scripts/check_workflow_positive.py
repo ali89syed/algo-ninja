@@ -2,6 +2,8 @@ import asyncio
 from pprint import pprint
 from unittest.mock import AsyncMock, patch
 
+from langgraph.checkpoint.memory import InMemorySaver
+
 from algoninja.workflows.state import create_initial_state
 from algoninja.workflows.trading_workflow import (
     build_trading_workflow,
@@ -23,6 +25,7 @@ async def main():
                 "atr": 2.0,
                 "trend": "bullish",
                 "bullish_crossover": True,
+                "last_session": "2026-12-18",
             }
         ],
         "status": "scan_complete",
@@ -47,18 +50,29 @@ async def main():
             new=AsyncMock(return_value=mock_research_result),
         ),
     ):
-        workflow = build_trading_workflow()
-        result = await workflow.ainvoke(state)
+        # 1. No account snapshot: the risk gate fails closed.
+        result = await build_trading_workflow().ainvoke(state)
+        assert result["status"] == "risk_rejected", result["status"]
+        assert result["trade_proposals"] == []
+        print("PASS: risk gate refuses without an account snapshot")
 
-    pprint(result)
+        # 2. With an account: the proposal passes the gate and the run pauses for a person.
+        account = {"paper": True, "status": "ACTIVE", "trading_blocked": False,
+                   "account_blocked": False, "equity": 10_000.0, "last_equity": 10_000.0,
+                   "cash": 10_000.0, "buying_power": 10_000.0}
+        workflow = build_trading_workflow(checkpointer=InMemorySaver())
+        config = {"configurable": {"thread_id": "check-positive"}}
+        await workflow.ainvoke(state | {"account": account}, config)
+        snapshot = await workflow.aget_state(config)
 
-    assert len(result["candidates"]) == 1
-    assert len(result["research_reports"]) == 1
-    assert len(result["trade_proposals"]) == 1
-    assert result["trade_proposals"][0]["quantity"] == 25
-    assert result["status"] == "proposals_ready"
+    pprint(snapshot.values["trade_proposals"])
+    assert snapshot.values["status"] == "awaiting_approval"
+    assert snapshot.next == ("human_approval",)
+    proposals = snapshot.interrupts[0].value["proposals"]
+    assert len(proposals) == 1
+    assert proposals[0]["proposal"]["quantity"] == 10  # reduced to the 10% position cap
 
-    print("PASS: Positive workflow path")
+    print("PASS: Positive workflow path pauses for human approval")
 
 
 if __name__ == "__main__":

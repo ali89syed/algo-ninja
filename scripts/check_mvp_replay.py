@@ -1,24 +1,43 @@
-"""No credentials or broker needed. Uses the existing strategy, approval and journal."""
+"""No credentials or broker needed. Runs the replay through the real workflow:
+synthetic strategy, risk gate, human approval interrupt, submit interrupt, simulation, journal.
+"""
+import asyncio
 from pathlib import Path
 from pprint import pprint
 from tempfile import TemporaryDirectory
 
-from algoninja.execution.approval import approve
 from algoninja.storage.trade_journal import records
-from algoninja.workflows.demo_mvp import replay_scan, simulate_trade
+from algoninja.workflows import runner
+from algoninja.workflows.demo_mvp import DEMO_ACCOUNT
+
+
+async def replay_once():
+    started = await runner.start_scan(["AAPL"], "replay", DEMO_ACCOUNT, [], [])
+    assert started["pending"]["step"] == "approve", started["values"]["status"]
+    proposal = started["pending"]["proposals"][0]
+    pprint(proposal["proposal"])
+    print("PAUSED: waiting for human approval")
+
+    approved = await runner.resume(started["thread_id"],
+                                   {"action": "approve", "proposal_hash": proposal["proposal_hash"]})
+    assert approved["pending"]["step"] == "submit"
+    print("PAUSED: approved, waiting for the separate submit action")
+
+    done = await runner.resume(started["thread_id"], {"action": "submit"})
+    pprint(done["values"]["receipt"])
+    return done
 
 
 def main():
-    result = replay_scan()
-    pprint(result)
-    p=result["trade_proposals"][0]
     with TemporaryDirectory() as folder:
-        path=Path(folder)/"demo.sqlite3"
-        outcome=simulate_trade(p,approve(p),path)
-        pprint(outcome)
-        assert outcome["status"]=="simulated_accepted"
-        assert len(records(path))==1
-    print("PASS: Synthetic crossover, risk, approval, simulation and journal")
+        runner.CHECKPOINT_PATH = Path(folder) / "checkpoints.sqlite3"
+        runner.JOURNAL_PATH = Path(folder) / "demo.sqlite3"
+        done = asyncio.run(replay_once())
+        assert done["values"]["status"] == "simulated"
+        assert done["values"]["receipt"]["status"] == "simulated_accepted"
+        assert len(records(runner.JOURNAL_PATH)) == 1
+    print("PASS: synthetic crossover, risk gate, approval interrupt, simulation and journal")
 
-if __name__=="__main__":
+
+if __name__ == "__main__":
     main()

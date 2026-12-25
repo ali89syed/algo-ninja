@@ -6,10 +6,12 @@ No network, no OpenAI, no Alpaca. The agent and the MCP client are replaced with
 import asyncio
 import json
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
+from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.tools import StructuredTool
+from pydantic import SecretStr
 from streamlit.testing.v1 import AppTest
 
 from algoninja.agents import assistant, trading_strategy
@@ -161,7 +163,11 @@ def test_tracing_status_never_returns_the_key(monkeypatch):
 
 # ---- the agent never gets an order tool -------------------------------------
 
-def test_agent_is_built_with_read_only_tools_only():
+def test_agent_is_built_with_read_only_tools_only(monkeypatch):
+    # Pretend the keys are set, so the test also passes on a machine with no .env.
+    for field in ("openai_api_key", "alpaca_api_key", "alpaca_secret_key"):
+        monkeypatch.setattr(trading_strategy.settings, field, SecretStr("test-value"))
+    monkeypatch.setattr(trading_strategy.settings, "openai_model", "test-model")
     seen = {}
 
     class FakeMCPClient:
@@ -169,19 +175,40 @@ def test_agent_is_built_with_read_only_tools_only():
             seen["servers"] = servers
 
         async def get_tools(self):
-            return [SimpleNamespace(name="analyze_symbol")]
+            def failing(symbol: str) -> str:
+                raise ValueError(f"Symbol {symbol} is not in the watchlist.")
 
-    def fake_create_agent(model, tools, system_prompt):
-        seen["tools"] = tools
-        return "agent"
+            return [StructuredTool.from_function(
+                failing, name="analyze_symbol", description="fake")]
 
+    class ScriptedModel(FakeMessagesListChatModel):
+        """Calls the failing tool once, then answers. Accepts bind_tools like a real model."""
+
+        def bind_tools(self, tools, **kwargs):
+            seen["bound"] = sorted(getattr(t, "name", "") for t in tools)
+            return self
+
+    def fake_llm(model, **options):
+        seen["llm_options"] = options
+        return ScriptedModel(responses=[
+            AIMessage(content="", tool_calls=[
+                {"name": "analyze_symbol", "args": {"symbol": "ZZZ"}, "id": "c1"}]),
+            AIMessage(content="That tool is unavailable."),
+        ])
+
+    # The real create_agent runs here, so a wrong argument shape fails this test.
     with patch.object(trading_strategy, "MultiServerMCPClient", FakeMCPClient), \
-         patch.object(trading_strategy, "ChatOpenAI", lambda model: "llm"), \
-         patch.object(trading_strategy, "create_agent", fake_create_agent):
-        assert asyncio.run(trading_strategy.build_agent()) == "agent"
+         patch.object(trading_strategy, "ChatOpenAI", fake_llm):
+        agent = asyncio.run(trading_strategy.build_agent())
+        result = asyncio.run(agent.ainvoke({"messages": [("user", "Analyze ZZZ")]}))
 
-    names = [getattr(t, "name", None) for t in seen["tools"]]
-    assert names == ["analyze_symbol", "search_strategy_knowledge"]
+    assert seen["bound"] == ["analyze_symbol", "search_strategy_knowledge"]
+    # The failing tool came back as an error result and the run carried on to an answer.
+    tool_reply = next(m for m in result["messages"] if m.type == "tool")
+    assert tool_reply.status == "error"
+    assert "ValueError" not in tool_reply.content
+    assert result["messages"][-1].content == "That tool is unavailable."
+    assert seen["llm_options"]["timeout"] > 0  # an unresponsive model cannot hang the app
     assert list(seen["servers"]) == ["market_analytics"]
 
 

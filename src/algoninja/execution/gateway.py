@@ -1,5 +1,8 @@
 """Only this module submits paper orders. No LLM exposure."""
 import hashlib
+import json
+import math
+import sqlite3
 from datetime import UTC, datetime
 
 from algoninja.execution.approval import check_approval
@@ -39,8 +42,10 @@ def _paper_client():
     from algoninja.config import settings
     if settings.alpaca_paper is not True:
         raise ValueError("ALPACA_PAPER must be true")
-    return TradingClient(settings.alpaca_api_key.get_secret_value(),
-                         settings.alpaca_secret_key.get_secret_value(), paper=True)
+    from algoninja.failures import with_request_timeout
+    return with_request_timeout(TradingClient(settings.alpaca_api_key.get_secret_value(),
+                                              settings.alpaca_secret_key.get_secret_value(),
+                                              paper=True))
 
 def _verify_signal(proposal, account):
     from algoninja.mcp_servers.market_analytics import analyze_symbol
@@ -76,11 +81,41 @@ def _verify_market(client, proposal):
             and proposal["stop_loss"] < quote.bid_price <= quote.ask_price < proposal["take_profit"]):
         raise ValueError("Quote stale, invalid or outside approved bracket")
 
-def _order_details(order):
-    return {"broker_order_id": str(order.id), "broker_status": order.status.value,
-            "filled_qty": str(order.filled_qty), "client_order_id": order.client_order_id}
+def _price(value):
+    """A broker price as a float, or None when there is none (not filled yet)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        price = float(value)
+    except ValueError:
+        return None
+    return price if math.isfinite(price) and price > 0 else None
 
-def reconcile(client_id, path=journal.DEFAULT_PATH):
+def _order_details(order):
+    """What the journal keeps about an order. Fill prices of the parent and of its bracket
+    legs (take profit, stop loss) let the Performance Analyst compute realized P&L."""
+    legs = [{"order_type": str(getattr(getattr(leg, "order_type", None), "value", "")),
+             "status": str(getattr(getattr(leg, "status", None), "value", "")),
+             "filled_qty": str(getattr(leg, "filled_qty", "")),
+             "filled_avg_price": _price(getattr(leg, "filled_avg_price", None))}
+            for leg in (getattr(order, "legs", None) or [])]
+    return {"broker_order_id": str(order.id), "broker_status": order.status.value,
+            "filled_qty": str(order.filled_qty), "client_order_id": order.client_order_id,
+            "filled_avg_price": _price(getattr(order, "filled_avg_price", None)), "legs": legs}
+
+JOURNAL_WARNING = ("The journal could not be updated. Check the order status at Alpaca; "
+                   "do not submit it again.")
+
+def _record(client_id, status, details, path):
+    """Update the journal. Returns a warning instead of raising: once an order may have been
+    sent, a journal problem must not hide it or invite a second submission."""
+    try:
+        journal.update(client_id, status, details, path)
+    except sqlite3.Error:
+        return JOURNAL_WARNING
+    return None
+
+def reconcile(client_id, path=None):
     row = journal.get_record(client_id, path)
     if not row or row["mode"] != "live":
         raise ValueError("Only recorded live orders can be reconciled")
@@ -88,11 +123,14 @@ def reconcile(client_id, path=journal.DEFAULT_PATH):
         details = _order_details(_paper_client().get_order_by_client_id(client_id))
     except Exception:
         return {"status": "unknown", "message": "Check Alpaca manually; do not retry submission"}
-    journal.update(client_id, details["broker_status"], details, path)
-    return details
+    approval_id = json.loads(row["details"] or "{}").get("approval_id")
+    if approval_id:
+        details["approval_id"] = approval_id  # keep the audit link to the human approval
+    warning = _record(client_id, details["broker_status"], details, path)
+    return {**details, "journal_warning": warning} if warning else details
 
-def submit_paper_trade(proposal, approval, path=journal.DEFAULT_PATH):
-    if proposal.get("mode") != "live" or not check_approval(proposal, approval):
+def submit_paper_trade(proposal, approval, path=None):
+    if proposal.get("mode") != "live" or not check_approval(proposal, approval, path):
         raise ValueError("Live paper proposal and matching unexpired approval required")
     cid = client_order_id(proposal)
     if journal.get_record(cid, path):
@@ -106,14 +144,19 @@ def submit_paper_trade(proposal, approval, path=journal.DEFAULT_PATH):
     _verify_market(client, proposal)
     request = build_order_request(proposal)
     # Recheck after all network reads. Claim is persistent even if the process crashes.
-    if not check_approval(proposal, approval):
+    if not check_approval(proposal, approval, path):
         raise ValueError("Approval expired during checks")
     if not journal.claim(cid, "live", proposal, path):
         return reconcile(cid, path)
     try:
         details = _order_details(client.submit_order(order_data=request))
     except Exception:
-        journal.update(cid, "unknown", {"message": "Submission uncertain; reconcile, never auto-retry"}, path)
-        return reconcile(cid, path)
-    journal.update(cid, details["broker_status"], details, path)
-    return details
+        _record(cid, "unknown", {"message": "Submission uncertain; reconcile, never auto-retry"}, path)
+        try:
+            return reconcile(cid, path)
+        except sqlite3.Error:
+            return {"status": "unknown", "message": "Submission uncertain and the journal is "
+                    "unavailable. Check Alpaca manually; do not retry submission."}
+    details["approval_id"] = approval["approval_id"]
+    warning = _record(cid, details["broker_status"], details, path)
+    return {**details, "journal_warning": warning} if warning else details

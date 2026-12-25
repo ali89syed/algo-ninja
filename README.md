@@ -7,7 +7,8 @@ AlgoNinja.ai is an educational, **paper-trading only** trading desk built from c
 
 1. **Market research (read-only)**: a research agent searches recent news for a fixed watchlist and returns ranked candidates with source URLs, dates and stated uncertainty.
 2. **Trade proposals (read-only)**: a strategy agent asks the Market Analytics MCP server to analyse a symbol (daily bars, EMA 20/50, ATR) and turns a BUY signal into a sized proposal with a stop and a target.
-3. **Gated execution (planned)**: a deterministic risk gate, then human approval bound to one proposal, then an execution gateway that submits to the Alpaca paper API and reports the broker's real status.
+3. **Gated execution**: inside the LangGraph workflow, a deterministic risk gate checks every proposal, the run pauses for human approval of one exact proposal (a LangGraph interrupt, saved by a SQLite checkpointer), pauses again for the separate submit action, and only then the execution gateway submits to the Alpaca paper API (or, in replay, simulates) and reports the broker's real status.
+4. **Performance review**: a deterministic Performance Analyst summarizes the SQLite journal. Realized P&L is shown only for reconciled, closed live trades.
 
 ## Architecture
 
@@ -20,29 +21,32 @@ AlgoNinja.ai finds systematic trading opportunities, researches the market conte
 
 ```mermaid
 flowchart TD
-    U["User request<br/>Research · Scan · Review"] --> W["Workflow coordinator<br/>LangGraph"]
-    W -->|"Scan"| T["Trading Strategy Agent<br/>Alpaca data · MCP · EMA strategy"]
-    T -->|"Qualified candidate"| R["Market Research Agent<br/>Deep Agents · Research specialist · Tavily"]
-    K["Strategy knowledge (RAG)<br/>Curated research"] -.-> T
-    T -->|"No new setup"| N["Continue scanning or report"]
-    R -->|"Scan only"| P["Build trade proposal<br/>Entry · stop · target · quantity"]
-    P --> H{"Risk checks + human approval"}
-    H -->|"Approved and revalidated"| E["Alpaca paper trading<br/>Submit and reconcile order"]
-    H -->|"Not approved"| N
-    E --> J["Trade journal & performance review"]
+    U["Streamlit UI<br/>Scan · Research · Review"] --> W["LangGraph workflow<br/>SQLite checkpoints"]
+    W -->|"Scan (live)"| T["Trading Strategy Agent<br/>MCP analyze_symbol · strategy notes"]
+    W -->|"Scan (replay)"| RS["Synthetic candles<br/>no APIs"]
+    T -->|"BUY candidates"| R["Market Research Agent<br/>Deep Agents · Tavily"]
     W -->|"Research only"| R
     R -->|"Research only"| O["Cited research report"]
-    W -->|"Review"| J
+    R -->|"Scan"| P["Trade proposal<br/>entry · stop · target · quantity"]
+    RS --> P
+    P --> G{"Deterministic risk gate<br/>1% risk · 10% cap · 3% drawdown"}
+    G -->|"Passed"| H{{"Human approval<br/>interrupt, bound to proposal hash"}}
+    G -->|"Refused"| N["No order"]
+    H -->|"Rejected"| N
+    H -->|"Approved, then Submit"| E["Execution<br/>paper gateway rechecks · or replay simulation"]
+    E --> J["SQLite trade journal"]
+    W -->|"Review"| A["Performance Analyst<br/>deterministic metrics"]
+    J -.-> A
 
     classDef llm fill:#e8f1ff,stroke:#3575cd,color:#17365a
     classDef safe fill:#e9f7ee,stroke:#25864d,color:#164e31
     class T,R llm
-    class H,E safe
+    class G,H,E,A safe
 ```
 
 </details>
 
-There are three configured LLM roles: the trading strategy agent, the market research supervisor and its research specialist. Python calculates signals and risk; the LLMs do not submit orders. The overview shows the target MVP, including planned orchestration, RAG, approval, execution and journaling. Research-only requests never enter the execution path. Historical replay uses simulated orders only.
+There are three configured LLM roles: the trading strategy agent, the market research supervisor and its research specialist. Python calculates signals and risk; the LLMs do not submit orders. The risk gate, the human approval and the execution are nodes of the same LangGraph graph, so every entry point (the UI, the replay demo, the scripts) passes through them. Research-only requests never enter the execution path. Replay uses the same gate and approval but only simulates the order. The diagram above is current; the image shows the same design as presented at the demo. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Key Design Decisions
 
@@ -54,7 +58,7 @@ There are three configured LLM roles: the trading strategy agent, the market res
 | Data quality | Bars are validated (minimum 150, no NaN, sane high/low, ordered, not stale). Anything bad means no proposal. | Fail closed: never relax a rule to produce a trade. |
 | MCP | A thin, read-only FastMCP server over stdio. Tools take a **symbol**, not raw prices. | The server fetches and validates its own data, so an agent cannot feed it made-up prices. |
 | Web research | Search results are treated as untrusted data, searches per run are capped, and every claim needs a URL and date. | Prevents prompt injection from news pages and fabricated evidence. |
-| Approval | Bound to one proposal's hash, expires, and state is rechecked afterwards. | Any change to a proposal needs fresh approval. |
+| Approval | A LangGraph interrupt inside the workflow. Bound to one proposal's hash, recorded in the journal, expires after 5 minutes, and state is rechecked afterwards. | Any change to a proposal needs fresh approval, and no code path can submit without a recorded approval. |
 | Orders | Client order ID, ambiguous timeouts reconciled before retrying, and the broker's real status reported. | "Accepted" is not "filled". |
 | Replay | Labeled, uses no future data, and cannot call the real submission function. | A replay must never be mistaken for a live result. |
 
@@ -73,17 +77,20 @@ Risk ceilings: **1%** account risk per trade, **10%** of equity per position, **
 | Trading Strategy agent (MCP client + local strategy notes) | Done, live-tested | `agents/trading_strategy.py` |
 | Market Research agent (Deep Agents + Tavily) | Done, live-tested | `agents/market_research.py` |
 | AI assistant tab (tool calls, retrieved notes and answer shown) | Done, live-tested | `agents/assistant.py`, `ui/algoninja_app.py` |
-| Web news search (Tavily, last 7 days, secret-safe errors) | Done | `tools/web_search.py` |
+| Web news search (Tavily, last 7 days, timeout, one retry, secret-safe errors) | Done | `tools/web_search.py` |
+| LangGraph workflow: scan, research, review; risk gate, approval and execution as graph nodes | Done | `workflows/trading_workflow.py`, `workflows/gated_nodes.py` |
+| Human approval as LangGraph interrupts with a SQLite checkpointer | Done | `workflows/runner.py` |
 | Trade validation: 1% risk, 10% position cap (quantity reduced), 3% drawdown stop | Done | `execution/trade_validator.py` |
-| Approval bound to the exact proposal, expires in 5 minutes | Done | `execution/approval.py` |
+| Approval bound to the exact proposal, recorded, expires in 5 minutes | Done | `execution/approval.py` |
 | Paper execution gateway: revalidation, client order ID, timeout reconciliation | Done (mocked tests; live submit needs market hours) | `execution/gateway.py`, `execution/paper_broker.py` |
-| SQLite trade journal with atomic claims | Done | `storage/trade_journal.py` |
+| SQLite trade journal with atomic claims and recorded approvals | Done | `storage/trade_journal.py` |
+| Performance Analyst (deterministic; review mode and Trade journal tab) | Done (no closed live trades yet, so realized P&L shows as unavailable) | `agents/performance_analyst.py` |
+| Failure handling: timeouts, retries, plain-language errors | Done, live-verified | `failures.py`, `scripts/check_failure_handling.py` |
 | Strategy notes and keyword retrieval with filename citations | Done | `rag/knowledge.py`, `data/knowledge/` |
-| LangGraph workflow (scan, research) | Done | `workflows/` |
 | Streamlit UI with labeled offline replay mode | Done | `ui/algoninja_app.py`, `workflows/demo_mvp.py` |
-| Retrieval evaluation (MRR) | Done (3 cases) | `evals/mvp_retrieval.py` |
-| Performance Analyst agent, review mode | Not built | |
-| Chroma vector store and precision@k, DeepEval | Not built | |
+| Evaluation suite with saved results | Done | `evals/`, [results](evals/results.md) |
+| Chroma vector store, Firecrawl ingestion, DeepEval | Not built | |
+| LLM-written performance commentary, second strategy | Not built | |
 
 The full requirement list is in [the BRD](docs/BRD.md), with ordered work items in [the backlog](docs/BACKLOG.md).
 
@@ -95,10 +102,13 @@ algoninja-ai/
 ├── .env.example              # template for your own paper credentials
 ├── docs/
 │   ├── BRD.md                # business requirements and scope tiers
-│   ├── ARCHITECTURE.md       # agent graph, data contracts, build order
-│   └── BACKLOG.md            # ordered work items with acceptance criteria
+│   ├── ARCHITECTURE.md       # technical design as built
+│   ├── BACKLOG.md            # ordered work items with acceptance criteria
+│   ├── MVP_DEMO.md           # demo script
+│   └── presentation/         # capstone deck
 ├── src/algoninja/
 │   ├── config.py             # settings, watchlist, credential check
+│   ├── failures.py           # timeouts, plain-language errors, credential checks
 │   ├── tools/
 │   │   ├── market_data.py    # completed daily bars from Alpaca + validation
 │   │   ├── indicators.py     # EMA, ATR, SMA, RSI, relative volume
@@ -110,19 +120,28 @@ algoninja-ai/
 │   ├── mcp_servers/
 │   │   └── market_analytics.py  # read-only MCP server (analyze_symbol)
 │   ├── agents/
+│   │   ├── trading_strategy.py  # MCP client agent (read-only tools)
 │   │   ├── market_research.py   # news research supervisor + researcher subagent
-│   │   └── trading_strategy.py  # MCP client agent that proposes trades
-│   ├── workflows/            # LangGraph state, nodes, graph, offline replay demo
+│   │   ├── assistant.py         # AI assistant tab: runs the strategy agent
+│   │   └── performance_analyst.py  # deterministic journal metrics (no LLM)
+│   ├── workflows/
+│   │   ├── state.py          # TradingState
+│   │   ├── nodes.py          # strategy, research and proposal nodes
+│   │   ├── gated_nodes.py    # risk gate, human approval, execution, performance nodes
+│   │   ├── trading_workflow.py  # the graph and its routing
+│   │   ├── runner.py         # start/resume checkpointed runs (SQLite)
+│   │   └── demo_mvp.py       # replay: synthetic strategy step and simulated execution
 │   ├── execution/            # validator, approval, paper broker, gateway (only place orders are sent)
-│   ├── storage/              # SQLite trade journal
-│   └── rag/                  # strategy-note retrieval
-├── scripts/                  # live, read-only check scripts and fixture builder
+│   ├── storage/              # SQLite trade journal and approvals
+│   └── rag/                  # strategy-note retrieval and answers
+├── evals/                    # evaluation suite; run_evals.py writes results.md
+├── scripts/                  # live read-only checks, offline replay check, fixture builder
 ├── tests/                    # pytest, no network or keys needed
 ├── data/
 │   ├── fixtures/             # synthetic bars ending on an EMA cross
-│   └── knowledge/            # research notes (planned)
-├── evals/                    # evaluation cases (planned)
-└── ui/                       # Streamlit app (planned)
+│   ├── knowledge/            # strategy notes used for retrieval
+│   └── runtime/              # journal and checkpoints, created at runtime (git-ignored)
+└── ui/                       # Streamlit app
 ```
 
 ## Getting Started
@@ -176,20 +195,62 @@ uv run python scripts/check_web_search.py      # live Tavily news search
 uv run python scripts/check_trading_agent.py   # strategy agent via MCP (uses OpenAI)
 uv run python scripts/check_market_research.py # research agent (uses OpenAI and Tavily)
 uv run python scripts/check_assistant.py       # assistant picks MCP + knowledge tools (uses OpenAI)
+uv run python scripts/check_failure_handling.py # make each service fail on purpose (live, read-only)
+uv run python scripts/check_mvp_replay.py      # offline replay through the workflow's interrupts
 uv run python scripts/make_fixtures.py         # rebuild the synthetic test bars
+uv run python evals/run_evals.py               # all evaluations; writes evals/results.md
+uv run python evals/run_evals.py --offline     # deterministic evaluations only
+uv run streamlit run ui/algoninja_app.py       # the app
 ```
 
 Every script above is read-only. None of them places an order.
 
+## When Something Fails
+
+Failures must never crash the app and never look like success. Every external call has a time limit, and the app tells the person what happened in plain words. Provider error text can echo parts of an API key, so only the error type is ever shown or logged.
+
+| Failure | What the user sees | What the system does |
+|---|---|---|
+| A key is missing | "Not configured: OpenAI" (also in the sidebar Service status) | Refuses to start the agent; Demo replay still works with no keys |
+| A key is rejected or a quota is used up | "A service rejected the API key" / "is limiting requests" | Stops with a clear message, no retry on permanent errors |
+| The model or an agent does not answer | "The assistant did not finish within 120 seconds and was stopped" | Model calls time out at 60 s and retry twice; whole agent runs are bounded |
+| News search fails | The report says the search was unavailable | Retries once, then returns the error to the agent as a result so it answers without news |
+| A tool fails inside an agent | The agent explains that the tool is unavailable | Middleware turns the exception into an error result; the run continues |
+| One symbol fails in a scan or research | A partial result with a warning naming the symbol | Each symbol is isolated; the others are kept |
+| The whole scan fails | "The scan could not run, so this is NOT a 'no signal' result" | Status `scan_failed`; no proposals; never shown as "no setup" |
+| The language model is down (strategy notes) | The matching notes, labeled "without a written answer" | Falls back to local retrieval |
+| Alpaca does not respond | "A service took too long to respond" | 15 s request timeout on every Alpaca client |
+| An order submission is ambiguous | Status `unknown`, with "check Alpaca; do not retry" | Reconciled, never retried |
+| The journal cannot be written | The order result plus a journal warning | The broker result is still shown; the app does not crash |
+
+Tests for all of these are in `tests/test_failure_handling.py` and `tests/test_timeouts.py` (which builds the real Alpaca clients with fake keys and checks the timeout each request would carry). `scripts/check_failure_handling.py` makes the real services fail on purpose (tiny timeouts, invalid keys) and was run against Alpaca, Tavily and OpenAI: each failed fast with the plain-language message, Tavily retried a timeout once and did not retry an invalid key.
+
 ## Testing
 
-Tests run offline using a saved fixture of synthetic bars and a fake Tavily client, so they need no keys. They cover indicators, the EMA strategy and proposal sizing, the risk maths, bar validation (stale, missing, bad prices), the MCP tool and the news search wrapper. Planned evaluations will add routing accuracy, retrieval quality (MRR and precision@k) and answer faithfulness.
+`uv run pytest` runs offline with fixtures and fakes, so it needs no keys or network. `tests/conftest.py` gives every test its own journal and checkpoint files, so no test touches `data/runtime/`. The tests cover indicators, the EMA strategy and sizing, risk maths, bar validation, the MCP tool, news search, the agents' read-only tool sets, the workflow's risk gate and approval interrupts (approve, reject, wrong proposal, expired approval, a submit that tries to skip approval, a finished run resumed again), the Streamlit flows, the Performance Analyst, failure handling and timeouts. One test parses every module in `ui/`, `scripts/`, `evals/` and `src/` and fails if anything other than the workflow's gated nodes imports `approve`, `submit_paper_trade` or `simulate_trade`.
+
+## Evaluation
+
+`uv run python evals/run_evals.py` runs the suite and writes the real output to [evals/results.md](evals/results.md). Scores from the latest run (25 December 2026, gpt-4o for answers and as judge):
+
+| Evaluation | Cases | Result |
+|---|---|---|
+| Retrieval, in scope | 12 | MRR 0.958 · top-1 0.917 · hit rate@3 1.0 · precision@3 0.333 |
+| Retrieval rejection, out of scope | 3 | 0.667 (the options-straddles question still retrieves a note) |
+| Answer-level refusal, out of scope (given all notes) | 3 | 1.0 |
+| Answer faithfulness, in scope (LLM judge) | 12 | mean 0.979 · citation validity 1.0 · false refusals 0 |
+| Workflow routing (real graph, fake agents) | 9 | path accuracy 1.0 · executions without approval 0 |
+| Agent tool routing (live assistant) | 8 | 0.875 (answered the broker-fill question without checking the notes) |
+| Research grounding (live, 3 symbols) | 3 | citation precision 1.0, but only 1 of 3 reports cited any URL |
+
+These are small samples, the judge is the same model as the generator, and the corpus has three notes. They show the system behaves as designed on labeled cases; they say nothing about trading performance.
 
 ## Safety
 
 - **Paper trading only.** There is no live-money path.
 - **Fail closed.** Stale, missing or unknown data means no executable proposal.
 - **Least privilege.** Research and strategy agents have no broker write access.
+- **Human in the loop.** Execution is a node of the workflow that is reachable only after a recorded human approval of the exact proposal, and only after a second, separate submit action.
 - **Bounded loops.** Searches, tool calls and scans have fixed limits.
 - **Untrusted content.** Retrieved and scraped text is data, never instructions. Only strategy IDs registered in Python can be selected, and no generated code is ever run.
 - **Secrets.** Keys live in `.env`, are wrapped in `SecretStr`, and are never printed.

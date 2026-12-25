@@ -1,68 +1,134 @@
-# AlgoNinja.ai — Technical Design v1.0
-Proposed implementation, not a completed system.
+# AlgoNinja.ai — Technical Design (as built)
+
+This document describes the system as it is implemented. Items that were planned but are not
+built are listed at the end under **Not built**.
 
 ## Runtime
-One Python 3.12 application, uv, LangGraph, Pydantic, pandas, Alpaca SDK, Firecrawl, ChromaDB, SQLite, Streamlit, pytest, LangSmith and DeepEval. Start with one available OpenAI model and configure research model independently. Select versions only after API and environment smoke tests. Search provider TBD. No microservices.
+
+One Python 3.12 application (a modular monolith under `src/algoninja/`), managed with uv.
+Stack: LangGraph (workflow, interrupts, SQLite checkpointer), LangChain `create_agent`, Deep
+Agents, MCP (FastMCP over stdio, `langchain-mcp-adapters`), Pydantic, pandas, Alpaca SDK
+(paper trading, IEX data), Tavily, OpenAI, SQLite, Streamlit and LangSmith. No microservices.
 
 ## Responsibilities
-| Role | Intelligence and tools | Output |
-|---|---|---|
-| Supervisor/router | Routes research, scan, review; deterministic route first, LLM classification only if useful | Intent and graph transition |
-| Market Intelligence Agent | Live search and read-only data; ranks a bounded watchlist | MarketReport with sourced candidates |
-| Trading Strategy Agent | Research retrieval, approved registry, bars, indicators, strategy evaluator and risk sizing | TradeProposal(s) with evidence |
-| Performance Analyst | SQL history and deterministic metrics, optional LLM journal | JournalEntry/report |
-| Execution gateway (not an agent) | Mandatory revalidation, approval binding, broker submission and reconciliation | ExecutionResult |
+
+| Role | Implementation | Intelligence and tools | Output |
+|---|---|---|---|
+| Workflow router | `workflows/trading_workflow.py` | Deterministic routing on `mode` (`scan`, `research`, `review`) and `run_mode` (`live`, `replay`) | Graph transition |
+| Trading Strategy Agent | `agents/trading_strategy.py` | LLM with two read-only tools: `analyze_symbol` (MCP) and `search_strategy_knowledge` (local notes) | Strategy results per symbol |
+| Market Research Agent | `agents/market_research.py` | Deep Agents supervisor + `market-researcher` subagent with Tavily news search | Cited research report |
+| AI assistant | `agents/assistant.py` | Runs the Trading Strategy Agent for chat and summarizes its tool calls | Answer + tool trace |
+| Risk gate (not an agent) | `workflows/gated_nodes.py` → `execution/trade_validator.py` | Normalizes and validates every proposal: 1% risk, 10% cap by reducing quantity, 3% drawdown stop, one position/order per symbol | Valid and rejected proposals |
+| Human approval (not an agent) | `workflows/gated_nodes.py` → `execution/approval.py` | LangGraph `interrupt()`; approval bound to the proposal hash, recorded in the journal, expires after 5 minutes | Recorded approval |
+| Execution gateway (not an agent) | `execution/gateway.py` | Rechecks approval, account, signal, market hours and quote; deterministic client order ID; atomic journal claim; reconciles ambiguous results | Broker status |
+| Performance Analyst (not an LLM) | `agents/performance_analyst.py` | Deterministic metrics from the SQLite journal | Performance report |
+
+Agents only ever see `analyze_symbol`, `search_strategy_knowledge` and the news search. No
+agent module imports `algoninja.execution`, and only `workflows/gated_nodes.py` may call
+`approve`, `submit_paper_trade` or `simulate_trade` (both are checked by tests).
 
 ## Graph
+
 ```mermaid
 flowchart TD
-    UI[Streamlit / CLI] --> R[Supervisor / router]
-    R -->|Research| M[Market Intelligence Agent]
-    R -->|Scan| M
-    R -->|Review| J[Performance Analyst]
-    M -->|Research only| END[Return report]
-    M -->|Scan candidates| T[Trading Strategy Agent]
-    K[Research RAG] --> T
-    S[Approved Python strategy registry] --> T
-    D[Alpaca bars] --> T
-    T --> G[Deterministic rule and risk gate]
-    G -->|Invalid, next candidate| T
-    G -->|Scan exhausted| J
-    G -->|Qualified| H[Human approval]
-    H -->|Approved| E[Revalidate and paper gateway]
-    H -->|Declined| J
-    E --> B[Alpaca paper API]
-    B --> J
-    J --> DB[(SQLite journal)]
+    START([Start]) -->|scan, live| S[strategy<br/>Trading Strategy Agent + MCP]
+    START -->|scan, replay| RS[replay_strategy<br/>synthetic candles, no APIs]
+    START -->|research| R[research<br/>Market Research Agent]
+    START -->|review| PA[performance<br/>Performance Analyst]
+    S -->|BUY candidates| R
+    S -->|none| END([End])
+    R -->|scan| P[proposal<br/>deterministic sizing]
+    R -->|research only| END
+    RS --> P
+    P --> G[risk_gate<br/>normalize + validate]
+    G -->|nothing passed| END
+    G -->|passed| H[["human_approval<br/>interrupt: approve / reject"]]
+    H -->|rejected| END
+    H -->|recorded approval| E[["execution<br/>interrupt: submit / cancel"]]
+    E -->|replay| SIM[simulate_trade]
+    E -->|live| GW[paper gateway → Alpaca]
+    SIM --> END
+    GW --> END
+    PA --> END
 ```
-Bound scan count and tool iterations; research-only route never submits orders. Mandatory gate runs independently of agent tool choices. Research agent has no broker write permissions. Approval is for a specific proposal, not blanket permission.
 
-## Data contracts
-- `MarketReport`: run_id, as_of, candidate list, sources, uncertainties.
-- `ResearchHit`: document_id, excerpt, URL, research_type, timeframe, score, provenance.
-- `StrategySpec`: strategy_id, version, supported assets/timeframe, parameter schema; authoritative registry in Python.
-- `RuleResult`: rule_id, mandatory, passed, observed_value, expected_value, bar timestamp.
-- `TradeProposal`: proposal_id, strategy_id/version, symbol, side, entry/stop/target, quantity, timestamp, evidence references.
-- `RiskAssessment`: approved, reason codes, account snapshot timestamp, computed risk, policy version.
-- `Approval`: proposal hash, decision, timestamp, expiry.
-- `ExecutionResult`: client_order_id, broker_order_id, status, actual fill data if present, error.
-- `JournalEntry`: run_id, proposal_id, factual evidence, execution status, optional commentary.
+The two double-bordered nodes pause the graph with `interrupt()`. A graph that can reach them
+is compiled with a checkpointer: `workflows/runner.py` opens an `AsyncSqliteSaver` on
+`data/runtime/workflow_checkpoints.sqlite3` for each call, so a paused run (keyed by thread
+id) survives Streamlit reruns and restarts. The UI's buttons only answer the pending interrupt
+through `runner.resume()`, which refuses a decision when nothing is waiting or when the action
+does not belong to the waiting step (a stale "submit" cannot skip approval).
 
-Graph state carries IDs, validated objects, errors, remaining candidates, mode and status. Keep raw bar data and documents in tools/storage where possible, not model prompts. Start sequentially; no concurrent state reducers needed until parallelism is introduced. SQLite journal persists business events; LangGraph checkpoints are separate and optional for V1. Use a stable session ID for approval flow if persistent interrupts are implemented.
+Research and review never pause, so they can run without a checkpointer. Replay uses the same
+risk gate, approval and execution steps as live trading; its execution step only simulates,
+and the gateway refuses any proposal whose `mode` is not `live`.
 
-## Research pipeline
-Offline approved URL manifest → Firecrawl Markdown → clean/deduplicate → attach metadata → chunk by section → embeddings → one Chroma collection with source/family/timeframe filters. Use a small permitted corpus. Source text is data, never instructions. Never execute extracted rules. Store raw material locally only where permitted; exclude from repo. Live search is a separate read-only runtime tool. Research relevance does not establish profitability or suitability.
+## State
+
+`workflows/state.py` defines `TradingState`: `mode`, `run_mode`, `symbols`,
+`strategy_results`, `candidates`, `research_reports`, `trade_proposals` (after the gate: valid
+only), `rejected_proposals` (with reasons), `account`, `positions`, `open_orders`, `approval`,
+`selected_proposal`, `receipt`, `performance_report`, `errors`, `status` and
+`account_equity`. State holds plain JSON-like values so the checkpointer can save it.
+
+## Approval binding
+
+1. `risk_gate` normalizes a proposal (rounding, quantity reduced to the caps) and adds `mode`
+   and `last_session`.
+2. `human_approval` shows the proposals with their SHA-256 fingerprints and waits.
+3. On approve, the decision must name one shown fingerprint; `approve()` records
+   `{approval_id, proposal_hash, approved_at}` in the journal's `approvals` table.
+4. `execution` waits again for the separate submit action, then `check_approval()` requires
+   the recorded approval, the same hash and an age of at most 5 minutes. The gateway checks it
+   again after its network reads. A hand-made approval dictionary is refused.
+
+## Performance Analyst
+
+`review_performance(rows)` reads journal rows and reports, deterministically:
+
+- counts by mode and status, and live orders that still need reconciliation (`pending`,
+  `unknown`);
+- planned risk and average reward-to-risk per mode, from the approved proposals;
+- realized P&L, R multiples, win rate, profit factor and expectancy **only** for live trades
+  whose parent fill and one bracket-leg fill (same quantity) were reconciled from Alpaca;
+  otherwise "unavailable". Replay trades never fill, so they never count;
+- a warning until there are at least 20 closed trades (BRD: no performance claims from a
+  small demo).
+
+The gateway's `_order_details` keeps the parent's and the legs' fill prices for this.
+
+## Failure handling
+
+`failures.py` holds the timeouts (OpenAI 60 s per call with 2 retries, agent runs 120 s,
+research 180 s per symbol, MCP start 45 s, Alpaca HTTP 15 s, Tavily 20 s with one retry for
+temporary errors only) and `explain_failure()`, which maps exception types to plain language
+and never shows a provider's own error text. A failing agent tool becomes an error result
+(middleware), one failing symbol does not lose the others, and a failed scan is reported as
+`scan_failed`, never as "no signal". See the README table and `tests/test_failure_handling.py`,
+`tests/test_timeouts.py`, `scripts/check_failure_handling.py`.
+
+## Retrieval and evaluation
+
+`rag/knowledge.py` ranks the notes in `data/knowledge/` by keyword overlap and returns at most
+three; `generate_answer()` answers from the given notes only, with filename citations.
+`evals/` holds the evaluation suite: retrieval (15 cases), workflow routing, agent tool routing,
+answer faithfulness and refusal, and research grounding. `evals/run_evals.py` writes the actual
+results to `evals/results.md`.
 
 ## Replay vs. broker execution
-Historical replay uses fixed bars and historical/as-of-compatible evidence, simulated order results and explicit replay labels; it cannot call the real paper submission function. Record a separate genuine paper API submission and status lookup during an available market session before Sunday. An accepted order is not necessarily filled. UI must display the actual broker status. Avoid mixing replay quotes with real order submission.
 
-## Implementation order
-1. Setup and credential smoke tests; inspect data shapes.
-2. Deterministic strategy/risk functions with positive and negative fixtures.
-3. Paper gateway, approval and idempotency; test mock then genuine paper account.
-4. Market intelligence and Trading Strategy agents with structured contracts.
-5. Firecrawl corpus and retrieval tool; integrate into graph.
-6. UI, SQLite journal, trace and evaluation runner.
-7. Record demo, rehearse and package.
+Replay uses synthetic candles, a simulated account and simulated order results, and is labeled
+in the UI and the journal (`mode = replay`). It cannot reach the broker. A live paper order is
+possible only during regular market hours; an accepted order is not a fill, and the UI shows the
+broker's actual status.
 
-Each step: plain-English requirement → input/output example → pseudocode → small function → print/inspect → test → integrate.
+## Not built
+
+- A vector store (Chroma) and embeddings; retrieval is keyword overlap over three notes.
+- Firecrawl ingestion of external research pages.
+- DeepEval; the LLM evaluations use a small structured-output judge in `evals/judge.py`.
+- An LLM-written journal or performance commentary (the analyst is deterministic only).
+- A natural-language intent classifier: the mode is chosen by the UI tab, and an unknown mode
+  ends the graph without doing anything.
+- A second strategy and a strategy registry beyond the single EMA 20/50 strategy.
+- Cloud deployment.

@@ -18,6 +18,7 @@ from alpaca.trading.client import TradingClient
 from alpaca.trading.requests import GetCalendarRequest
 
 from algoninja.config import Settings
+from algoninja.failures import UserFacingError, with_request_timeout
 
 MARKET_TIMEZONE = ZoneInfo("America/New_York")
 PRICE_COLUMNS = ["open", "high", "low", "close"]
@@ -26,15 +27,15 @@ MINIMUM_BARS = 150
 HISTORY_DAYS = 400  # calendar days, roughly 275 trading days
 
 
-class BadMarketData(Exception):
+class BadMarketData(UserFacingError):
     """The bars are missing, invalid, too few or out of date."""
 
 
 def make_data_client(settings: Settings) -> StockHistoricalDataClient:
-    return StockHistoricalDataClient(
+    return with_request_timeout(StockHistoricalDataClient(
         settings.alpaca_api_key.get_secret_value(),
         settings.alpaca_secret_key.get_secret_value(),
-    )
+    ))
 
 
 def find_last_completed_session(trading_client: TradingClient, now: datetime) -> date:
