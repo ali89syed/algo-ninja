@@ -72,6 +72,10 @@ flowchart LR
     class N,S,W,D,K aws
 ```
 
+![Demo replay on the deployed AWS instance: a BUY on synthetic candles, approved and simulated](docs/replay_on_aws.png)
+
+*Demo replay on the deployed instance (25 December 2026): the synthetic EMA crossover passed the risk gate, was approved, and the separate Simulate action recorded it in the journal with its approval ID. This is a simulation ("No broker request or fill"), not an Alpaca paper order.*
+
 What this means for the public instance:
 
 - **No login, so run it with `PUBLIC_DEMO=true`.** Anyone with the URL can use the app. With `PUBLIC_DEMO=true` in the instance's `.env` it offers Demo replay only: the mode switch is hidden, the Market intelligence and AI assistant tabs are off, and the backend refuses live work as well (the workflow runner refuses live scans, the gateway refuses to submit, and no agent starts). Without it, visitors would use the owner's OpenAI and Tavily quota and could submit **paper** orders on the owner's paper account during market hours. No real money is at risk either way.
