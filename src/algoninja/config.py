@@ -27,6 +27,10 @@ class Settings(BaseSettings):
 
     tavily_api_key: SecretStr = SecretStr("")
 
+    # Set PUBLIC_DEMO=true on a public server: replay only. Live scans, paper orders and
+    # every feature that spends the owner's OpenAI or Tavily quota are refused.
+    public_demo: bool = False
+
 
 settings = Settings()
 
@@ -45,6 +49,7 @@ def main() -> None:
     print(f"OpenAI API key:    {is_set(settings.openai_api_key)}")
     print(f"Tavily API key:    {is_set(settings.tavily_api_key)}")
     print(f"Paper trading:     {'enabled' if settings.alpaca_paper else 'DISABLED'}")
+    print(f"Public demo:       {'ON (replay only)' if settings.public_demo else 'off'}")
 
 
 if __name__ == "__main__":

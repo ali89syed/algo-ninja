@@ -130,6 +130,10 @@ def reconcile(client_id, path=None):
     return {**details, "journal_warning": warning} if warning else details
 
 def submit_paper_trade(proposal, approval, path=None):
+    from algoninja.config import settings
+    from algoninja.failures import PUBLIC_DEMO_MESSAGE
+    if settings.public_demo:  # the last line of defence: no order from the public demo
+        raise ValueError(PUBLIC_DEMO_MESSAGE)
     if proposal.get("mode") != "live" or not check_approval(proposal, approval, path):
         raise ValueError("Live paper proposal and matching unexpired approval required")
     cid = client_order_id(proposal)

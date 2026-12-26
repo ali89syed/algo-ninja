@@ -122,6 +122,13 @@ in the UI and the journal (`mode = replay`). It cannot reach the broker. A live 
 possible only during regular market hours; an accepted order is not a fill, and the UI shows the
 broker's actual status.
 
+## Deployment
+
+One AWS EC2 instance, public at http://54.198.199.173/ since 25 December 2026: nginx on port 80
+proxies to Streamlit on the same machine, keys come from `.env` on the instance, and the journal
+and checkpoints are SQLite files on its disk. There is no login and no HTTPS, so the public
+instance is a demo, not a private deployment. See the README's Deployment section.
+
 ## Not built
 
 - A vector store (Chroma) and embeddings; retrieval is keyword overlap over three notes.
@@ -131,4 +138,4 @@ broker's actual status.
 - A natural-language intent classifier: the mode is chosen by the UI tab, and an unknown mode
   ends the graph without doing anything.
 - A second strategy and a strategy registry beyond the single EMA 20/50 strategy.
-- Cloud deployment.
+- Authentication, HTTPS and managed storage for the deployed instance.

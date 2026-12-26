@@ -7,9 +7,10 @@ import streamlit as st
 
 from algoninja.agents.assistant import KNOWLEDGE_TOOL, ask_assistant, tracing_status
 from algoninja.agents.performance_analyst import review_performance
+from algoninja.config import settings
 from algoninja.execution.gateway import _paper_client, reconcile, snapshot
 from algoninja.execution.trade_validator import WATCHLIST
-from algoninja.failures import explain_failure, service_status
+from algoninja.failures import PUBLIC_DEMO_MESSAGE, explain_failure, service_status
 from algoninja.rag.knowledge import answer_question
 from algoninja.storage import trade_journal as journal
 from algoninja.workflows import runner
@@ -29,14 +30,23 @@ def show_failure(action, error, hint=""):
     st.caption(f"Technical detail: {type(error).__name__}")
 
 
-with st.sidebar.expander("Service status"):
-    for name, ready in service_status().items():
-        st.write(f"{'🟢' if ready else '🔴'} {name}: {'configured' if ready else 'not configured'}")
-    st.caption("Demo replay needs none of these.")
+# PUBLIC_DEMO=true (a public server): replay only. The backend refuses live work as well;
+# this just keeps the controls out of sight.
+PUBLIC_DEMO = settings.public_demo
+if not PUBLIC_DEMO:
+    with st.sidebar.expander("Service status"):
+        for name, ready in service_status().items():
+            st.write(f"{'🟢' if ready else '🔴'} {name}: "
+                     f"{'configured' if ready else 'not configured'}")
+        st.caption("Demo replay needs none of these.")
 st.title("AlgoNinja.ai")
 st.caption("Research-grounded agentic trading desk • Educational paper trading only")
-mode = st.sidebar.radio("Mode", ["replay","live"], format_func=lambda x:
-                        "Demo replay (offline)" if x=="replay" else "Live data / paper broker")
+if PUBLIC_DEMO:
+    st.info(PUBLIC_DEMO_MESSAGE + " Run the app locally with your own keys for the live features.")
+    mode = "replay"
+else:
+    mode = st.sidebar.radio("Mode", ["replay","live"], format_func=lambda x:
+                            "Demo replay (offline)" if x=="replay" else "Live data / paper broker")
 if st.session_state.get("mode") != mode:
     for key in ("scan","account","positions","orders","approval","receipt","qa","report"):
         st.session_state.pop(key,None)
@@ -192,69 +202,75 @@ with scan_tab:
                 st.warning(result["receipt"]["journal_warning"])
             st.caption("Submission status is not proof of fill.")
 with research_tab:
-    # Real LLM agents and live news search. Read-only, so it works in both modes.
-    st.caption("Runs the Deep Research agent (OpenAI + Tavily web search). Read-only; no orders. "
-               "It can take a minute.")
-    symbol=st.selectbox("Research symbol",WATCHLIST)
-    if st.button("Research recent catalysts"):
-        st.session_state.pop("report",None)
-        try:
-            with st.spinner("Deep Research agent gathering evidence…"):
-                st.session_state["report"]=asyncio.run(run_workflow([symbol],"research"))
-        except Exception as exc:
-            show_failure("Research failed", exc)
-    for sym,report in st.session_state.get("report",{}).get("research_reports",{}).items():
-        st.subheader(sym)
-        st.markdown(report)
-    for error in st.session_state.get("report",{}).get("errors",[]):
-        st.warning(str(error))
-with assistant_tab:
-    # Real LLM, real read-only tools (Market Analytics MCP + local notes). It works in
-    # both modes and never sees an order tool. Replay and trading stay on the other tabs.
-    st.caption("Trading Strategy Agent: it chooses its own tools. Read-only; it cannot place orders.")
-    tracing=tracing_status()
-    if tracing["enabled"]:
-        st.caption(f"LangSmith tracing is on (project: {tracing['project']}).")
+    if PUBLIC_DEMO:
+        st.info(PUBLIC_DEMO_MESSAGE)
     else:
-        st.caption("LangSmith tracing is off.")
-    chat=st.session_state.setdefault("assistant_messages",[])
-    st.button("Clear conversation",icon=":material/delete:",disabled=not chat,
-              on_click=lambda: st.session_state.update(assistant_messages=[]))
-    for msg in chat:
-        with st.chat_message(msg["role"]):
-            if msg.get("steps"):
-                show_assistant_steps(msg["steps"])
-            st.markdown(msg["content"])
-    prompt=st.chat_input("Ask about a symbol, the strategy or risk sizing",key="assistant_input",
-                         submit_mode="disable")
-    if not chat:
-        suggestions=st.empty()
-        picked=suggestions.pills("Try asking",list(ASSISTANT_SUGGESTIONS),key="assistant_pick",
-                                 label_visibility="collapsed")
-        if picked and not prompt:
-            prompt=ASSISTANT_SUGGESTIONS[picked]
-        if prompt:
-            suggestions.empty()  # hide the pills while the answer is generated
-    if prompt:
-        history=list(chat)  # earlier turns only; the new question is added by ask_assistant
-        chat.append({"id":uuid.uuid4().hex,"role":"user","content":prompt})
-        with st.chat_message("user"):
-            st.markdown(prompt)
-        with st.chat_message("assistant"):
+        # Real LLM agents and live news search. Read-only, so it works in both modes.
+        st.caption("Runs the Deep Research agent (OpenAI + Tavily web search). Read-only; no orders. "
+                   "It can take a minute.")
+        symbol=st.selectbox("Research symbol",WATCHLIST)
+        if st.button("Research recent catalysts"):
+            st.session_state.pop("report",None)
             try:
-                with st.spinner("The agent is choosing tools and reasoning…"):
-                    report=asyncio.run(ask_assistant(prompt,history))
-                show_assistant_steps(report["steps"])
-                st.markdown(report["answer"])
-                chat.append({"id":uuid.uuid4().hex,"role":"assistant",
-                             "content":report["answer"],"steps":report["steps"]})
+                with st.spinner("Deep Research agent gathering evidence…"):
+                    st.session_state["report"]=asyncio.run(run_workflow([symbol],"research"))
             except Exception as exc:
-                message=(f"The assistant request failed: {explain_failure(exc)} "
-                         f"(error type: {type(exc).__name__})")
-                st.error(message)
-                chat.append({"id":uuid.uuid4().hex,"role":"assistant","content":message,
-                             "error":True})
-        st.rerun()
+                show_failure("Research failed", exc)
+        for sym,report in st.session_state.get("report",{}).get("research_reports",{}).items():
+            st.subheader(sym)
+            st.markdown(report)
+        for error in st.session_state.get("report",{}).get("errors",[]):
+            st.warning(str(error))
+with assistant_tab:
+    if PUBLIC_DEMO:
+        st.info(PUBLIC_DEMO_MESSAGE)
+    else:
+        # Real LLM, real read-only tools (Market Analytics MCP + local notes). It works in
+        # both modes and never sees an order tool. Replay and trading stay on the other tabs.
+        st.caption("Trading Strategy Agent: it chooses its own tools. Read-only; it cannot place orders.")
+        tracing=tracing_status()
+        if tracing["enabled"]:
+            st.caption(f"LangSmith tracing is on (project: {tracing['project']}).")
+        else:
+            st.caption("LangSmith tracing is off.")
+        chat=st.session_state.setdefault("assistant_messages",[])
+        st.button("Clear conversation",icon=":material/delete:",disabled=not chat,
+                  on_click=lambda: st.session_state.update(assistant_messages=[]))
+        for msg in chat:
+            with st.chat_message(msg["role"]):
+                if msg.get("steps"):
+                    show_assistant_steps(msg["steps"])
+                st.markdown(msg["content"])
+        prompt=st.chat_input("Ask about a symbol, the strategy or risk sizing",key="assistant_input",
+                             submit_mode="disable")
+        if not chat:
+            suggestions=st.empty()
+            picked=suggestions.pills("Try asking",list(ASSISTANT_SUGGESTIONS),key="assistant_pick",
+                                     label_visibility="collapsed")
+            if picked and not prompt:
+                prompt=ASSISTANT_SUGGESTIONS[picked]
+            if prompt:
+                suggestions.empty()  # hide the pills while the answer is generated
+        if prompt:
+            history=list(chat)  # earlier turns only; the new question is added by ask_assistant
+            chat.append({"id":uuid.uuid4().hex,"role":"user","content":prompt})
+            with st.chat_message("user"):
+                st.markdown(prompt)
+            with st.chat_message("assistant"):
+                try:
+                    with st.spinner("The agent is choosing tools and reasoning…"):
+                        report=asyncio.run(ask_assistant(prompt,history))
+                    show_assistant_steps(report["steps"])
+                    st.markdown(report["answer"])
+                    chat.append({"id":uuid.uuid4().hex,"role":"assistant",
+                                 "content":report["answer"],"steps":report["steps"]})
+                except Exception as exc:
+                    message=(f"The assistant request failed: {explain_failure(exc)} "
+                             f"(error type: {type(exc).__name__})")
+                    st.error(message)
+                    chat.append({"id":uuid.uuid4().hex,"role":"assistant","content":message,
+                                 "error":True})
+            st.rerun()
 with knowledge_tab:
     question=st.text_input("Ask about the strategy", "How does ATR affect risk sizing?")
     if st.button("Retrieve strategy evidence",disabled=not question.strip()):

@@ -13,6 +13,7 @@ from uuid import uuid4
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.types import Command
 
+from algoninja.failures import refuse_on_public_demo
 from algoninja.workflows.state import create_initial_state
 from algoninja.workflows.trading_workflow import build_trading_workflow
 
@@ -42,6 +43,8 @@ async def _run(thread_id, graph_input):
 
 async def start_scan(symbols, run_mode, account, positions, open_orders):
     """Start a scan; it stops at the first human step (or at the end if nothing qualifies)."""
+    if run_mode != "replay":
+        refuse_on_public_demo()
     state = create_initial_state(list(symbols), mode="scan", run_mode=run_mode)
     state.update(account=account, account_equity=account["equity"] if account else None,
                  positions=list(positions), open_orders=list(open_orders))

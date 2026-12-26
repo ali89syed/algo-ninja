@@ -33,6 +33,20 @@ class MissingCredentials(UserFacingError):
     """A required API key or setting is not configured."""
 
 
+class PublicDemoRestricted(UserFacingError):
+    """The feature is turned off because this is the public replay-only demo."""
+
+
+PUBLIC_DEMO_MESSAGE = ("This is the public demo, so only Demo replay is available. Live data, "
+                       "paper orders, research and the AI assistant are turned off here.")
+
+
+def refuse_on_public_demo() -> None:
+    """Raise PublicDemoRestricted when PUBLIC_DEMO=true. Called before anything live."""
+    if settings.public_demo:
+        raise PublicDemoRestricted(PUBLIC_DEMO_MESSAGE)
+
+
 # (exception class names, what to tell the person). Matched against the whole class
 # hierarchy by name, so we do not have to import every provider's library here.
 _EXPLANATIONS = [
@@ -94,7 +108,11 @@ def service_status() -> dict[str, bool]:
 
 
 def check_credentials(*services: str) -> None:
-    """Raise MissingCredentials (with a clear message) if a needed service is not set up."""
+    """Raise MissingCredentials (with a clear message) if a needed service is not set up.
+
+    On the public demo every service counts as unavailable, so no agent can start there.
+    """
+    refuse_on_public_demo()
     status = service_status()
     missing = [name for name in services if not status[name]]
     if missing:

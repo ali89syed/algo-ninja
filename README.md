@@ -2,6 +2,8 @@
 
 AlgoNinja.ai is an educational, **paper-trading only** trading desk built from cooperating AI agents and deterministic Python code. Agents research the market and propose trades. Fixed rules size the risk and gate every order, and a human approves each one before it reaches the Alpaca paper API. It is a capstone project and never touches real money.
 
+**Live demo:** http://54.198.199.173/ (deployed on AWS EC2 on 25 December 2026). Use **Demo replay** mode; see [Deployment](#deployment) for what the public instance can do.
+
 
 ## What It Does
 
@@ -47,6 +49,44 @@ flowchart TD
 </details>
 
 There are three configured LLM roles: the trading strategy agent, the market research supervisor and its research specialist. Python calculates signals and risk; the LLMs do not submit orders. The risk gate, the human approval and the execution are nodes of the same LangGraph graph, so every entry point (the UI, the replay demo, the scripts) passes through them. Research-only requests never enter the execution path. Replay uses the same gate and approval but only simulates the order. The diagram above is current; the image shows the same design as presented at the demo. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Deployment
+
+The app runs on one AWS EC2 instance (Amazon Linux), deployed on 25 December 2026 and public at **http://54.198.199.173/**. nginx listens on port 80 and proxies to the Streamlit app on the same machine. The code is a clone of this repository; API keys are read from a `.env` file on the instance and are never in the repository.
+
+```mermaid
+flowchart LR
+    B["Browser"] -->|"HTTP, port 80"| N["nginx<br/>reverse proxy"]
+    subgraph EC2["AWS EC2 instance"]
+        N -->|"localhost"| S["Streamlit app<br/>ui/algoninja_app.py"]
+        S --> W["LangGraph workflow<br/>agents · risk gate · approval"]
+        W --> D[("SQLite on instance disk<br/>trade journal · checkpoints")]
+        K[".env<br/>paper keys"] -.-> S
+    end
+    W -->|"HTTPS"| A["Alpaca paper API<br/>and market data"]
+    W -->|"HTTPS"| O["OpenAI"]
+    W -->|"HTTPS"| T["Tavily"]
+    W -.->|"optional"| L["LangSmith"]
+
+    classDef aws fill:#fff4e5,stroke:#d9822b,color:#5c3a10
+    class N,S,W,D,K aws
+```
+
+What this means for the public instance:
+
+- **No login, so run it with `PUBLIC_DEMO=true`.** Anyone with the URL can use the app. With `PUBLIC_DEMO=true` in the instance's `.env` it offers Demo replay only: the mode switch is hidden, the Market intelligence and AI assistant tabs are off, and the backend refuses live work as well (the workflow runner refuses live scans, the gateway refuses to submit, and no agent starts). Without it, visitors would use the owner's OpenAI and Tavily quota and could submit **paper** orders on the owner's paper account during market hours. No real money is at risk either way.
+- **HTTP only.** Traffic is not encrypted. No passwords or keys are entered in the app, but do not treat it as private.
+- **Data stays on the instance.** The journal and workflow checkpoints are SQLite files under `data/runtime/` on the instance disk; they are lost if the instance is replaced.
+
+Run it the same way on a server:
+
+```bash
+uv sync
+cp .env.example .env    # then add your own paper keys; set PUBLIC_DEMO=true if the server is public
+uv run streamlit run ui/algoninja_app.py --server.address 127.0.0.1 --server.port 8501
+```
+
+with nginx (or another reverse proxy) forwarding port 80 to `127.0.0.1:8501`. Streamlit uses WebSockets, so the proxy must pass the `Upgrade` and `Connection` headers.
 
 ## Key Design Decisions
 
@@ -176,6 +216,7 @@ Fill in `.env` with your own **paper** credentials. Do not paste secrets into ch
 | `TAVILY_API_KEY` | News search | Yes, for research |
 | `FIRECRAWL_API_KEY` | Ingest research pages (only URLs you have approved) | No, planned |
 | `LANGSMITH_TRACING`, `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT` | Tracing | No |
+| `PUBLIC_DEMO` | `true` on a public server: Demo replay only (see [Deployment](#deployment)) | No (default `false`) |
 
 Check which are set (values are never shown):
 
@@ -231,7 +272,7 @@ Tests for all of these are in `tests/test_failure_handling.py` and `tests/test_t
 
 ## Evaluation
 
-`uv run python evals/run_evals.py` runs the suite and writes the real output to [evals/results.md](evals/results.md). Scores from the latest run (25 December 2026, gpt-4o for answers and as judge):
+`uv run python evals/run_evals.py` runs the suite and writes the real output to [evals/results.md](evals/results.md). Scores from the latest run (25 December 2026, gpt-4o for answers and as judge). The run's header says "uncommitted changes" because it ran just before commit `478edb6`; the application code it measured is unchanged in that commit and in the deployed version. All 27 metrics in `results.md` match the raw `evals/results.json`, and the deterministic sections reproduce exactly when rerun:
 
 | Evaluation | Cases | Result |
 |---|---|---|
